@@ -65,9 +65,18 @@ When ARG is not 1, move forward ARG - 1 lines first, matching
 
 ;;; Editing packages
 
+(defvar-keymap pet/expreg-repeat-map
+  :doc "Repeat map for `expreg' so `C-c e' can be followed by bare `e', `E', or `-'."
+  :repeat t
+  "e" #'expreg-expand
+  "E" #'expreg-contract
+  "-" #'expreg-contract)
+
 (use-package expreg
   :bind (("C-c e" . expreg-expand)
-         ("C-c E" . expreg-contract)))
+         ("C-c E" . expreg-contract))
+  :config
+  (setq expreg-restore-point-on-quit t))
 
 (use-package goto-chg
   :bind (("C-;" . goto-last-change)
