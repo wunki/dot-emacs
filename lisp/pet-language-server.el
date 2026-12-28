@@ -56,9 +56,10 @@
               ("C-c a r" . eglot-rename)
               ("C-c C-c" . eglot-code-actions)))
 
-;; LSP snippet expansion via tempel
+;; LSP snippet expansion via tempel.  Load it with Eglot, not once tempel is
+;; first used: servers learn about snippet support only when they connect.
 (use-package eglot-tempel
-  :after (eglot tempel)
+  :after eglot
   :config
   (eglot-tempel-mode 1))
 
