@@ -40,30 +40,26 @@
   (setq-default fontaine-presets
                 '((regular)
                   (ibm
-                   :default-family "IBM Plex Mono"
-                   :line-spacing (0.08 . 0.08))
+                   :default-family "IBM Plex Mono")
                   (jetbrains
-                   :default-family "JetBrains Mono"
-                   :line-spacing (0.08 . 0.08))
+                   :default-family "JetBrains Mono")
                   (go
                    :default-family "GoMono Nerd Font"
-                   :line-spacing (0.1 . 0.1))
+                   :line-spacing (3 . 3))
                   (source-code-pro
                    :default-family "Source Code Pro"
-                   :line-spacing (0.1 . 0.1))
+                   :line-spacing (3 . 3))
                   (space
                    :default-family "Space Mono")
                   (comic
-                   :default-family "Comic Code"
-                   :line-spacing (0.05 . 0.05))
+                   :default-family "Comic Code")
                   (martian
                    :default-family "Martian Mono"
                    :default-weight light
-                   :default-width semi-condensed
-                   :line-spacing (0.08 . 0.08))
+                   :default-width semi-condensed)
                   (argon
                    :default-family "Monaspace Argon"
-                   :line-spacing (0.1 . 0.1))
+                   :line-spacing (3 . 3))
                   (intel
                    :default-family "Intel One Mono")
                   (t
@@ -81,7 +77,7 @@
                    :bold-weight medium
                    :italic-family nil
                    :italic-slant italic
-                   :line-spacing nil)))
+                   :line-spacing (2 . 2))))
   (if (daemonp)
       (add-hook 'after-make-frame-functions #'pet/setup-fontaine-for-frame)
     (pet/setup-fontaine-for-frame (selected-frame))))
