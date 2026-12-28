@@ -102,6 +102,16 @@ even when invoked from Dired, Magit, or a local buffer."
 ;; ControlPersist, ServerAliveInterval).  Defer to that and avoid per-idle
 ;; remote writes so Eglot, project.el, compile, and Magit stay responsive on
 ;; /ssh:host: paths.
+(defun pet/tramp-skip-vc-refresh (&rest _)
+  "Skip `vc-refresh-state' on remote TRAMP buffers."
+  (and buffer-file-name (file-remote-p buffer-file-name)))
+
+(defun pet/backup-enable-p (name)
+  "Enable backups only for local files matching `normal-backup-enable-predicate'.
+NAME is the file path being saved."
+  (and (not (file-remote-p name))
+       (normal-backup-enable-predicate name)))
+
 (use-package tramp
   :ensure nil
   :defer t
@@ -129,7 +139,13 @@ even when invoked from Dired, Magit, or a local buffer."
      (explicit-shell-file-name . "exec ${SHELL:-/bin/sh} -l")))
   (connection-local-set-profiles
    '(:application tramp :protocol "ssh")
-   'pet/tramp-ssh-profile))
+   'pet/tramp-ssh-profile)
+
+  ;; Skip synchronous per-file VC probes on remote buffers without touching
+  ;; `vc-ignore-dir-regexp', so `project.el', Eglot, and Magit keep working,
+  ;; and keep remote files from being copied into local plaintext backups.
+  (setq backup-enable-predicate #'pet/backup-enable-p)
+  (advice-add 'vc-refresh-state :before-until #'pet/tramp-skip-vc-refresh))
 
 (provide 'pet-terminal)
 ;;; pet-terminal.el ends here

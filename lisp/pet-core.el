@@ -11,6 +11,7 @@
 (defvar ns-command-modifier)
 (defvar ns-option-modifier)
 (declare-function ansi-color-compilation-filter "ansi-color")
+(declare-function mise-default-exclude "mise")
 (declare-function ns-do-hide-emacs "ns-win")
 
 ;;; Filesystem hygiene
@@ -51,10 +52,21 @@
       global-auto-revert-non-file-buffers t)
 (global-auto-revert-mode 1)
 
-;; Built-in Emacs 31 ergonomics: repeatable commands, .editorconfig, scrolling.
+;; Built-in Emacs 31 ergonomics and UI/redisplay performance.
 (repeat-mode 1)
 (editorconfig-mode 1)
 (pixel-scroll-precision-mode 1)
+(global-so-long-mode 1)
+
+;; Assume LTR paragraphs and disable paired-bracket bidi scanning, keep
+;; fontification off the input path, skip tall-line vscroll scans, and retain
+;; glyph caches across GC.
+(setq-default bidi-paragraph-direction 'left-to-right)
+(setq bidi-inhibit-bpa t
+      fast-but-imprecise-scrolling t
+      redisplay-skip-fontification-on-input t
+      auto-window-vscroll nil
+      inhibit-compacting-font-caches t)
 
 ;; Keep temporary buffers compact without collapsing normal windows.
 (temp-buffer-resize-mode 1)
@@ -80,8 +92,38 @@
     (setenv "PATH" (concat shims-dir path-separator path))
     (add-to-list 'exec-path shims-dir)))
 
+;; Activate `mise-mode' only inside directories with a project-level mise
+;; config; global tools already resolve through `~/.local/share/mise/shims',
+;; avoiding 5-6 synchronous `mise' subprocesses on every unrelated buffer open.
+(defconst pet/mise-global-config-dirs
+  (mapcar (lambda (dir) (directory-file-name (expand-file-name dir)))
+          (list "~"
+                (or (getenv "XDG_CONFIG_HOME") "~/.config")
+                "/etc"))
+  "Ancestor directories ignored when checking for project-level mise configs.")
+
+(defun pet/mise-project-config-p (dir)
+  "Return non-nil if DIR holds a project-level mise configuration file."
+  (let ((canon (directory-file-name (expand-file-name dir))))
+    (and (not (member canon pet/mise-global-config-dirs))
+         (seq-some (lambda (name)
+                     (file-exists-p (expand-file-name name dir)))
+                   '("mise.toml" ".mise.toml"
+                     "mise.local.toml" ".mise.local.toml"
+                     ".tool-versions"
+                     "mise/config.toml" ".mise/config.toml")))))
+
+(defun pet/mise-exclude-p ()
+  "Exclude buffers outside projects that define a local mise configuration."
+  (or (mise-default-exclude)
+      (not default-directory)
+      (not (locate-dominating-file default-directory
+                                   #'pet/mise-project-config-p))))
+
 (use-package mise
   :if (executable-find "mise")
+  :custom
+  (mise-exclude-predicate #'pet/mise-exclude-p)
   :hook (after-init . global-mise-mode))
 
 ;;; Built-in tools

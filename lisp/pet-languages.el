@@ -88,6 +88,8 @@ code or deletes unused imports on idle pauses."
   :config
   (setq eglot-autoshutdown t
         eglot-autoreconnect t
+        eglot-sync-connect nil
+        eglot-events-buffer-config '(:size 0 :format short)
         eglot-extend-to-xref t
         eglot-ignored-server-capabilities '(:foldingRangeProvider)
         eglot-documentation-renderer 'markdown-ts-view-mode

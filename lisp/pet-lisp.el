@@ -25,18 +25,21 @@
 ;;; ASDF project detection (works even without Git)
 
 (defun pet/project-find-asdf-system (dir)
-  "Find a Common Lisp ASDF project root for DIR."
-  (when-let* ((root (locate-dominating-file
-                     dir
-                     (lambda (directory)
-                       (directory-files directory nil "\\.asd\\'")))))
-    (cons 'asdf-system root)))
+  "Find a local Common Lisp ASDF project root for DIR."
+  (unless (file-remote-p dir)
+    (when-let* ((root (locate-dominating-file
+                       dir
+                       (lambda (directory)
+                         (ignore-errors
+                           (directory-files directory nil "\\.asd\\'"))))))
+      (cons 'asdf-system root))))
 
 (cl-defmethod project-root ((project (head asdf-system)))
   "Return the root directory of ASDF system PROJECT."
   (cdr project))
 
-(add-hook 'project-find-functions #'pet/project-find-asdf-system)
+;; Run after `project-try-vc' so Git repos use VC's cached lookup and `.gitignore'.
+(add-hook 'project-find-functions #'pet/project-find-asdf-system 90)
 
 ;;; Common Lisp mode and HyperSpec
 

@@ -51,6 +51,7 @@
       (diff-hl-margin-mode (if (display-graphic-p frame) -1 1))))
   :custom
   (diff-hl-disable-on-remote t)
+  (diff-hl-flydiff-delay 0.5)
   :hook ((dired-mode . diff-hl-dired-mode-unless-remote)
          (magit-post-refresh . diff-hl-magit-post-refresh))
   :config

@@ -174,7 +174,10 @@
   :custom
   (doom-modeline-icon t)
   (doom-modeline-major-mode-icon nil)
-  (doom-modeline-check-icon nil))
+  (doom-modeline-check-icon nil)
+  (doom-modeline-env-version nil)
+  (doom-modeline-project-detection 'project)
+  (doom-modeline-buffer-encoding 'nondefault))
 
 (use-package hide-mode-line
   :bind ("C-c m" . global-hide-mode-line-mode))

@@ -51,14 +51,15 @@ When ARG is not 1, move forward ARG - 1 lines first, matching
   :init
   (save-place-mode 1))
 
-;; Auto-save local non-encrypted files after 1 second of idle time.
-;; Set the interval before enabling the mode so Emacs builds a 1s timer.
+;; Auto-save local non-encrypted files after 3 seconds of idle time.
+;; Set the interval before enabling the mode so Emacs builds a 3s timer
+;; (avoiding 1s mid-thought disk, VC, and LSP `didSave' churn).
 (defun pet/auto-save-visited-p ()
   "Return non-nil when the current buffer is safe to auto-save on idle."
   (and buffer-file-name
        (not (string-suffix-p ".gpg" buffer-file-name))))
 
-(setq auto-save-visited-interval 1
+(setq auto-save-visited-interval 3
       auto-save-visited-predicate #'pet/auto-save-visited-p)
 (auto-save-visited-mode 1)
 

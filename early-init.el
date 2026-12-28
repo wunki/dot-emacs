@@ -7,13 +7,33 @@
 ;;
 ;;; Code:
 
-;; Defer garbage collection during startup, then restore a practical runtime
-;; budget once Emacs finishes initializing.
-(setq gc-cons-threshold most-positive-fixnum)
+(defvar native-comp-async-report-warnings-errors)
+
+;; Defer garbage collection and file-name handler regex matching during startup,
+;; then restore practical runtime values once Emacs finishes initializing.
+(defvar pet/startup-file-name-handler-alist file-name-handler-alist
+  "Saved `file-name-handler-alist' restored after startup.")
+
+(setq gc-cons-threshold most-positive-fixnum
+      file-name-handler-alist nil
+      read-process-output-max (* 1024 1024)
+      native-comp-async-report-warnings-errors 'silent)
+
+;; Restore `file-name-handler-alist' on `after-init-hook' (depth -100) before
+;; `command-line-1' opens CLI files (such as `.gpg', `.gz', or `/ssh:' paths).
+(add-hook 'after-init-hook
+          (lambda ()
+            (setq file-name-handler-alist
+                  (delete-dups
+                   (append file-name-handler-alist
+                           pet/startup-file-name-handler-alist))))
+          -100)
+
+;; Keep Emacs 31's `gc-cons-percentage' default (1.0) so runtime GC waits until
+;; the heap doubles, avoiding frequent pauses during editing.
 (add-hook 'emacs-startup-hook
           (lambda ()
-            (setq gc-cons-threshold (* 16 1024 1024)
-                  gc-cons-percentage 0.2)))
+            (setq gc-cons-threshold (* 32 1024 1024))))
 
 ;; Redirect native-compilation cache to match `no-littering'.
 (when (fboundp 'startup-redirect-eln-cache)
