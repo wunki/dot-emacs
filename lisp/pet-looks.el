@@ -41,29 +41,29 @@
                 '((regular)
                   (ibm
                    :default-family "IBM Plex Mono"
-                   :line-spacing 0.15)
+                   :line-spacing (0.08 . 0.08))
                   (jetbrains
                    :default-family "JetBrains Mono"
-                   :line-spacing 0.15)
+                   :line-spacing (0.08 . 0.08))
                   (go
                    :default-family "GoMono Nerd Font"
-                   :line-spacing 0.2)
+                   :line-spacing (0.1 . 0.1))
                   (source-code-pro
                    :default-family "Source Code Pro"
-                   :line-spacing 0.2)
+                   :line-spacing (0.1 . 0.1))
                   (space
                    :default-family "Space Mono")
                   (comic
                    :default-family "Comic Code"
-                   :line-spacing 0.1)
+                   :line-spacing (0.05 . 0.05))
                   (martian
                    :default-family "Martian Mono"
                    :default-weight light
                    :default-width semi-condensed
-                   :line-spacing 0.15)
+                   :line-spacing (0.08 . 0.08))
                   (argon
                    :default-family "Monaspace Argon"
-                   :line-spacing 0.2)
+                   :line-spacing (0.1 . 0.1))
                   (intel
                    :default-family "Intel One Mono")
                   (t
