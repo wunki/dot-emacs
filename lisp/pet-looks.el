@@ -1,29 +1,37 @@
-;;; pet-looks.el --- make Emacs look pretty -*- lexical-binding: t -*-
+;;; pet-looks.el --- fonts, themes, icons, and modeline -*- lexical-binding: t -*-
 ;;; Commentary:
 ;;
-;; Fonts, themes, frame chrome, and other visual presentation.
-;; Graphical-frame setup is deferred when Emacs runs as a daemon.
+;; Visual presentation: Fontaine typography presets, Cendre theme with a
+;; built-in Modus fallback, ligatures, Nerd Font icons, and doom-modeline.
+;; Frame chrome lives in `early-init.el' so it applies before the first frame.
 ;;
 ;;; Code:
 
-(require 'pet-packages)
-
-(defvar ns-pop-up-frames)
+(require 'use-package)
 
 (defvar pet/default-theme 'cendre
-  "Theme loaded at startup.")
+  "Theme loaded at startup when Cendre is available.")
+
+(defvar pet/fallback-theme 'modus-vivendi-tinted
+  "Built-in theme used if `pet/default-theme' is unavailable.")
+
+(defvar pet/cendre-directory (expand-file-name "~/Code/tools/cendre-emacs")
+  "Local checkout directory for `cendre-themes'.")
 
 (defvar pet/org-typography-font-family "iA Writer Quattro S"
   "Font family for Org document titles and headings.")
 
-;; Apply fonts only after a graphical frame exists.  A daemon starts without
+;;; Fonts (Fontaine)
+
+;; Apply Fontaine once on the first graphical frame.  A daemon starts without
 ;; one, while a direct terminal session should never load Fontaine at all.
 (defun pet/setup-fontaine-for-frame (frame)
-  "Apply the saved Fontaine preset to graphical FRAME."
+  "Apply the saved Fontaine preset once when graphical FRAME appears."
   (when (display-graphic-p frame)
     (with-selected-frame frame
       (fontaine-set-preset (or (fontaine-restore-latest-preset) 'ibm))
-      (fontaine-mode 1))))
+      (fontaine-mode 1))
+    (remove-hook 'after-make-frame-functions #'pet/setup-fontaine-for-frame)))
 
 (use-package fontaine
   :commands (fontaine-mode fontaine-restore-latest-preset fontaine-set-preset)
@@ -61,7 +69,7 @@
                   (t
                    :default-family "Maple Mono Normal"
                    :default-weight regular
-                   :default-height 100
+                   :default-height 110
                    :fixed-pitch-family nil
                    :fixed-pitch-weight nil
                    :fixed-pitch-height 1.0
@@ -78,40 +86,20 @@
       (add-hook 'after-make-frame-functions #'pet/setup-fontaine-for-frame)
     (pet/setup-fontaine-for-frame (selected-frame))))
 
-;; Variable pitch for text modes
-(add-hook 'text-mode-hook #'variable-pitch-mode)
+;; Use proportional typography only in prose modes, leaving YAML, TOML,
+;; markup, and Git commit buffers monospace.
+(add-hook 'org-mode-hook #'variable-pitch-mode)
+(add-hook 'markdown-ts-mode-hook #'variable-pitch-mode)
 
-;; No chrome
-(dolist (mode '(menu-bar-mode tool-bar-mode scroll-bar-mode))
-  (when (fboundp mode)
-    (funcall mode 0)))
-
-;; Frame defaults.  Update the settings we own without discarding parameters
-;; installed by Emacs, the daemon, or other packages.
-(setq frame-resize-pixelwise t)
-(dolist (parameter '((vertical-scroll-bars . nil)
-                     (internal-border-width . 10)
-                     (right-fringe . 8)
-                     (tool-bar-lines . 0)))
-  (setf (alist-get (car parameter) default-frame-alist)
-        (cdr parameter)))
-
-;; macOS frames may be created only after daemon startup.
-(when (eq system-type 'darwin)
-  (add-to-list 'default-frame-alist '(ns-transparent-titlebar . t))
-  ;; Open files from Finder in the current frame.
-  (setq ns-pop-up-frames nil))
+;;; Themes
 
 (defun pet/disable-enabled-themes (&rest _)
   "Disable active themes before a new theme is loaded."
   (mapc #'disable-theme custom-enabled-themes))
 
 (defun pet/apply-org-typography (theme &rest _)
-  "Apply the shared Org typography after a supported THEME is enabled."
-  (when (or (string-prefix-p "doom-" (symbol-name theme))
-            (memq theme '(cendre cendre-medium cendre-soft)))
-    ;; Keep note typography consistent across theme families without changing
-    ;; their colors or UI faces.
+  "Apply shared Org title and heading typography after THEME is enabled."
+  (when (memq theme '(cendre cendre-medium cendre-soft))
     (custom-theme-set-faces
      theme
      `(org-document-title
@@ -127,75 +115,35 @@
        ((t (:family ,pet/org-typography-font-family
             :height 1.08 :weight regular))) t))))
 
-(defun pet/apply-doom-meltbus-overrides (theme &rest _)
-  "Apply Meltbus-specific UI face overrides after THEME is enabled."
-  (when (eq theme 'doom-meltbus)
-    (custom-theme-set-faces
-     theme
-     ;; Make Corfu's selected candidate and Orderless matches easy to read.
-     '(corfu-current ((t (:background "#303030" :foreground "#ffffff" :extend t))) t)
-     '(orderless-match-face-0
-       ((t (:background "#303030" :foreground "#ffffff" :weight bold))) t)
-     '(orderless-match-face-1
-       ((t (:background "#303030" :foreground "#ffffff" :weight bold))) t)
-     '(orderless-match-face-2
-       ((t (:background "#303030" :foreground "#ffffff" :weight bold))) t)
-     '(orderless-match-face-3
-       ((t (:background "#303030" :foreground "#ffffff" :weight bold))) t))))
-
 (advice-add 'load-theme :before #'pet/disable-enabled-themes)
-;; `enable-theme-functions` is the standard hook for post-theme face changes.
-;; Remove the previous advice too, so evaluating this file upgrades a live Emacs.
-(advice-remove 'enable-theme #'pet/apply-doom-org-typography)
-(remove-hook 'enable-theme-functions #'pet/apply-doom-org-typography)
 (add-hook 'enable-theme-functions #'pet/apply-org-typography)
-(add-hook 'enable-theme-functions #'pet/apply-doom-meltbus-overrides)
 
-;; Themes
-(use-package ef-themes
-  :defer t
-  :init
-  (setq ef-themes-to-toggle '(ef-duo-dark ef-duo-light))
-  :bind ("<f5>" . ef-themes-toggle)
-  :config
-  (setq ef-themes-variable-pitch-ui nil
-        ef-themes-mixed-fonts t
-        ef-themes-headings
-        '((0 variable-pitch 1.5)
-          (1 variable-pitch 1.3)
-          (2 variable-pitch 1.2)
-          (agenda-date 1.3)
-          (agenda-structure variable-pitch light 1.8)
-          (t variable-pitch))))
-
+;; Keep ELPA `modus-themes' installed because `cendre-themes' builds on it,
+;; and configure it as the built-in fallback theme family.
 (use-package modus-themes
   :defer t
-  :config
-  (setq modus-themes-to-toggle '(modus-vivendi-tinted modus-operandi-tinted)
-        modus-themes-bold-constructs t
-        modus-themes-italic-constructs t
-        modus-themes-variable-pitch-ui nil
-        modus-themes-mixed-fonts t
-        modus-themes-common-palette-overrides
-        '((bg-region bg-lavender)
-          (fg-region unspecified))))
+  :custom
+  (modus-themes-to-toggle '(modus-vivendi-tinted modus-operandi-tinted))
+  (modus-themes-bold-constructs t)
+  (modus-themes-italic-constructs t)
+  (modus-themes-variable-pitch-ui nil)
+  (modus-themes-mixed-fonts t)
+  (modus-themes-common-palette-overrides
+   '((bg-region bg-lavender)
+     (fg-region unspecified))))
 
-(use-package cendre-themes
-  :ensure nil
-  :load-path "~/Code/tools/cendre-emacs"
-  :demand t)
+(if (and (file-directory-p pet/cendre-directory)
+         (progn
+           (add-to-list 'load-path pet/cendre-directory)
+           (require 'cendre-themes nil t)))
+    (load-theme pet/default-theme :no-confirm)
+  (load-theme pet/fallback-theme :no-confirm))
 
-(use-package doom-themes
-  :config
-  (setq doom-themes-enable-bold t
-        doom-themes-enable-italic t)
-  (with-eval-after-load 'org (doom-themes-org-config)))
+;;; Ligatures, icons, and modeline
 
-(load-theme pet/default-theme :no-confirm)
-
-;; Ligatures
 (use-package ligature
-    :config
+  :if (or (daemonp) (display-graphic-p))
+  :config
   (ligature-set-ligatures
    'prog-mode
    '(".." ".=" "..." "..<" "::" ":::" ":=" "::=" ";;" ";;;" "??" "???"
@@ -213,9 +161,14 @@
      "www" "@_" "&&" "&&&" "&=" "~@" "++" "+++" "/\\" "\\/" "_|_" "||"
      "=:" "=:=" "=!=" "==" "===" "=/=" "=~" "~-" "^=" "__" "!=" "!==" "-~"
      "--" "---"))
-  (global-ligature-mode t))
+  (global-ligature-mode 1))
 
-;; Modeline
+(use-package nerd-icons
+  :defer t)
+
+(use-package nerd-icons-dired
+  :hook (dired-mode . nerd-icons-dired-mode))
+
 (use-package doom-modeline
   :init (doom-modeline-mode 1)
   :custom
@@ -223,7 +176,6 @@
   (doom-modeline-major-mode-icon nil)
   (doom-modeline-check-icon nil))
 
-;; Toggle modeline
 (use-package hide-mode-line
   :bind ("C-c m" . global-hide-mode-line-mode))
 

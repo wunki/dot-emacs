@@ -1,21 +1,25 @@
-;;; pet-odin.el --- Odin configuration -*- lexical-binding: t -*-
+;;; pet-odin.el --- Odin editing, running, testing, and debugging -*- lexical-binding: t -*-
 ;;; Commentary:
 ;;
-;; Editing, building, testing and debugging Odin.  The external programs are
-;; `odin', `ols' (the language server, which also formats) and, for debugging,
-;; `lldb-dap', which ships with Xcode and LLVM.
+;; Editing, building, testing, and debugging Odin.  External tools: `odin',
+;; `ols' (language server and formatter), and `lldb-dap' (from Xcode or LLVM).
+;; Explicit format-on-save comes from `pet/eglot-format-and-save' in
+;; `pet-languages'.
 ;;
 ;;; Code:
 
-(require 'compile)
-(require 'pet-lib)
-(require 'pet-packages)
-(require 'project)
+(require 'use-package)
 
-(declare-function eglot-managed-p "eglot")
+(defvar compilation-error-regexp-alist)
+(defvar compilation-error-regexp-alist-alist)
+(defvar dape-configs)
+(declare-function project-current "project")
+(declare-function project-root "project")
+
+;;; Buffer setup
 
 (defun pet/odin-setup ()
-  "Set buffer defaults for Odin code."
+  "Configure buffer-local defaults for Odin source files."
   ;; odinfmt indents with tabs; matching it keeps new lines from changing on save.
   (setq-local indent-tabs-mode t)
   ;; Re-indent the line when a closing delimiter is typed.
@@ -27,25 +31,10 @@
                        (directory-file-name
                         (file-local-name default-directory))))))
 
-(defun pet/odin-format-and-save ()
-  "Format the buffer with the language server, then save it.
-This is a command rather than a `before-save-hook' because
-`auto-save-visited-mode' also saves whenever Emacs is idle.  Formatting then
-would rewrite half-typed code: \"x := 1 +\" gets joined with the next line."
-  (interactive)
-  (when (eglot-managed-p)
-    ;; A formatter failure must never stop the file from being saved.
-    (condition-case err
-        (eglot-format-buffer)
-      (error (message "Saving %s unformatted, ols could not format it: %s"
-                      (buffer-name) (error-message-string err)))))
-  (save-buffer))
-
 ;;; Running and testing
 
 (defun pet/odin--program-directory-p (directory)
-  "Return non-nil if an Odin file in DIRECTORY defines the `main' procedure.
-The package name says nothing: Odin runs any package that has a `main'."
+  "Return non-nil if an Odin file in DIRECTORY defines a `main' procedure."
   (seq-some (lambda (file)
               (with-temp-buffer
                 (insert-file-contents file)
@@ -69,8 +58,8 @@ for the nearest package with a `main' procedure."
     default-directory))
 
 (defun pet/odin--compile (command package &rest flags)
-  "Run the Odin COMMAND on PACKAGE with FLAGS in a compilation buffer.
-It runs from the project root, where programs expect to find their assets."
+  "Run Odin COMMAND on PACKAGE with FLAGS in a compilation buffer.
+Runs from the project root so programs can resolve relative assets."
   (let ((default-directory (pet/odin--project-root))
         (compilation-ask-about-save nil))
     (compile (mapconcat #'shell-quote-argument
@@ -78,36 +67,29 @@ It runs from the project root, where programs expect to find their assets."
                         " "))))
 
 (defun pet/odin-run ()
-  "Build and run the program that the current file belongs to."
+  "Build and run the Odin program that the current file belongs to."
   (interactive)
   (pet/odin--compile "run" (pet/odin--program-package)))
 
 (defun pet/odin-test ()
-  "Run the tests of the package in the current directory."
+  "Run tests for the Odin package in the current directory."
   (interactive)
   (pet/odin--compile "test"
                      (directory-file-name (expand-file-name default-directory))
-                     ;; Print failures as clickable locations, without the
-                     ;; progress display that needs a real terminal.
+                     ;; Emit clickable failure locations without terminal UI.
                      "-define:ODIN_TEST_GO_TO_ERROR=true"
                      "-define:ODIN_TEST_FANCY=false"))
 
-;; Odin colors its output.  Turn the escape codes into faces, or they end up
-;; in the file names matched below and the locations cannot be opened.
-(defun pet/compilation-color-output ()
-  "Show terminal colors in compilation buffers.
-Grep buffers are left alone: they find their matches by the escape codes."
-  (unless (derived-mode-p 'grep-mode)
-    (ansi-color-compilation-filter)))
-(add-hook 'compilation-filter-hook #'pet/compilation-color-output)
-
-;; Odin reports "path/file.odin(line:column) Error: ...", which none of the
-;; built-in patterns match.  Panics and failed tests use the same location.
-(add-to-list 'compilation-error-regexp-alist 'odin)
-(add-to-list 'compilation-error-regexp-alist-alist
-             '(odin "^\\(.+?\\.odin\\)(\\([0-9]+\\):\\([0-9]+\\))\
+;; Odin reports "path/file.odin(line:column) Error: ...", including panics and
+;; failed tests.  Register it once `compile' loads.
+(with-eval-after-load 'compile
+  (add-to-list 'compilation-error-regexp-alist 'odin)
+  (add-to-list 'compilation-error-regexp-alist-alist
+               '(odin "^\\(.+?\\.odin\\)(\\([0-9]+\\):\\([0-9]+\\))\
 \\(?: \\(?:Syntax \\)?\\(Warning\\):\\)?"
-                    1 2 3 (4)))
+                      1 2 3 (4))))
+
+;;; Major mode and language server
 
 (use-package odin-ts-mode
   :vc (:url "https://github.com/Sampie159/odin-ts-mode.git"
@@ -117,32 +99,28 @@ Grep buffers are left alone: they find their matches by the escape codes."
          (odin-ts-mode . subword-mode)
          (odin-ts-mode . eglot-ensure))
   :bind (:map odin-ts-mode-map
-              ([remap save-buffer] . pet/odin-format-and-save)
               ("C-c C-r" . pet/odin-run)
               ("C-c C-t" . pet/odin-test)))
 
-;; These are defaults: an `ols.json' in the project root overrides them.
-(use-feature eglot
-  :defer t
-  :config
+;; Defaults for `ols'; an `ols.json' in the project root overrides them.
+(with-eval-after-load 'eglot
   (add-to-list
    'eglot-server-programs
    '((odin-mode odin-ts-mode)
      . ("ols" :initializationOptions
-        ( :enable_checker_on_change t   ; compiler errors without saving first
-          :enable_semantic_tokens t     ; color by meaning, not only by syntax
+        ( :enable_checker_on_change t
+          :enable_semantic_tokens t
           :enable_snippets t
-          :enable_fake_methods t        ; "items." also offers append, len, ...
-          :enable_hover_layout t        ; size and alignment of types
-          :enable_overload_resolution t ; jump to the overload being called
-          :enable_comp_lit_signature_help t ; show fields inside "Type{"
-          :enable_inlay_hints_optional_result t))))) ; mark ignored errors
+          :enable_fake_methods t
+          :enable_hover_layout t
+          :enable_overload_resolution t
+          :enable_comp_lit_signature_help t
+          :enable_inlay_hints_optional_result t)))))
 
-;;; Debugging
+;;; Debugging (Dape + lldb-dap)
 
 (defun pet/odin--debug-binary ()
-  "Return where to build the debug binary of the current program.
-It lives outside the project so that debugging leaves no files behind."
+  "Return the temporary build path for the current program's debug binary."
   (let ((package (pet/odin--program-package)))
     (expand-file-name
      (format "odin-debug/%s-%s"
@@ -151,7 +129,7 @@ It lives outside the project so that debugging leaves no files behind."
      temporary-file-directory)))
 
 (defun pet/odin--debug-build-command ()
-  "Return the command that builds the current program for debugging."
+  "Return the shell command that builds the current program with debug info."
   (when (file-remote-p default-directory)
     (user-error "Debugging Odin works only on local files"))
   (let ((binary (pet/odin--debug-binary)))
@@ -162,24 +140,19 @@ It lives outside the project so that debugging leaves no files behind."
                " ")))
 
 (defun pet/odin--lldb-init-commands ()
-  "Return LLDB commands that load Odin's own value formatters.
-Without them strings, slices, maps and unions show up as raw structs."
+  "Return LLDB commands that load Odin's value formatters."
   (vector (format "command script import %S"
                   (expand-file-name "base/runtime/odin_debugger.py"
                                     (car (process-lines "odin" "root"))))))
 
-;; Press C-x C-a to load the debugger's key map, for example
-;; C-x C-a b to toggle a breakpoint and C-x C-a d to start debugging.
-(use-package dape
-  :bind-keymap ("C-x C-a" . dape-global-map)
-  :config
+(with-eval-after-load 'dape
   (add-to-list
    'dape-configs
    `(odin
      modes (odin-ts-mode)
      ensure dape-ensure-command
-     ;; Xcode does not put lldb-dap on PATH, but xcrun finds it.
-     ,@(if (pet/is-mac)
+     ;; Xcode does not put lldb-dap on PATH, but xcrun locates it.
+     ,@(if (eq system-type 'darwin)
            '(command "xcrun" command-args ("lldb-dap"))
          '(command "lldb-dap"))
      command-cwd pet/odin--project-root

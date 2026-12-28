@@ -5,40 +5,43 @@
 ;;
 ;;; Code:
 
-(add-to-list 'load-path (concat user-emacs-directory "lisp"))
+(add-to-list 'load-path (expand-file-name "lisp" user-emacs-directory))
 (add-to-list 'elisp-flymake-byte-compile-load-path
              (expand-file-name "lisp" user-emacs-directory))
 
-;; Trust the content for my elisp files
+;; Trust elisp files inside this configuration directory.
 (add-to-list 'trusted-content
              (file-name-as-directory
               (abbreviate-file-name
                (file-truename user-emacs-directory))))
 
-;; Bootstrap and shared utilities
-(require 'pet-packages)
-(require 'pet-lib)
+;; Keep Customize writes out of `init.el', and load them before packages run.
+(setq custom-file (expand-file-name "etc/custom.el" user-emacs-directory))
+(load custom-file 'noerror 'nomessage)
+
+;; Package management (built-in package.el + use-package).
+(require 'package)
+(add-to-list 'package-archives '("melpa" . "https://melpa.org/packages/") t)
+(package-initialize)
+(unless package-archive-contents
+  (package-refresh-contents))
+
+(require 'use-package)
+(setq use-package-always-ensure t)
 
 ;; Core environment and interface
-(require 'pet-config)
-(require 'pet-terminal)
-(require 'pet-session)
-(require 'pet-navigation)
-(require 'pet-looks)
-(require 'pet-completion)
-(require 'pet-icons)
+(require 'pet-core)
 (require 'pet-editing)
-(require 'pet-bindings)
+(require 'pet-completion)
+(require 'pet-looks)
+(require 'pet-terminal)
 
-;; Tools and languages
+;; Workflows and languages
 (require 'pet-git)
-(require 'pet-tramp)
 (require 'pet-notes)
-(require 'pet-lisp)
-(require 'pet-language-server)
 (require 'pet-languages)
+(require 'pet-lisp)
 (require 'pet-odin)
-(require 'pet-ai)
 
 (provide 'init)
 ;;; init.el ends here

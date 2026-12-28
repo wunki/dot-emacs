@@ -1,78 +1,130 @@
-;;; pet-editing.el --- frictionless text editing -*- lexical-binding: t -*-
+;;; pet-editing.el --- text editing, movement, and window management -*- lexical-binding: t -*-
 ;;; Commentary:
 ;;
-;; Commands and packages that improve everyday text editing.
+;; Everyday buffer editing, auto-save, cursor persistence, structural editing
+;; for Lisp, jumping, window switching, and popup buffer management.
 ;;
 ;;; Code:
 
-(require 'pet-packages)
+(require 'use-package)
 
-(defun pet/rename-file-and-buffer ()
-  "Rename the current buffer and file it is visiting."
-  (interactive)
-  (let ((filename (buffer-file-name)))
-    (if (not (and filename (file-exists-p filename)))
-        (message "Buffer is not visiting a file!")
-      (let ((new-name (read-file-name "New name: " filename)))
-        (if (vc-backend filename)
-            (vc-rename-file filename new-name)
-          (rename-file filename new-name t)
-          (set-visited-file-name new-name t t))))))
+;;; Core editing defaults
+
+(setq-default fill-column 80
+              indent-tabs-mode nil
+              tab-width 4)
+
+(delete-selection-mode 1)
+
+(setq kill-region-dwim 'emacs-word
+      save-interprogram-paste-before-kill t
+      kill-do-not-save-duplicates t
+      set-mark-command-repeat-pop t
+      delete-pair-push-mark t
+      isearch-lazy-count t
+      show-paren-context-when-offscreen 'overlay
+      show-paren-not-in-comments-or-strings 'on-mismatch
+      undo-limit 1000000
+      undo-strong-limit 2000000)
+
+;;; Smart line beginning
 
 (defun pet/move-beginning-of-line (arg)
-  "Move to first non-whitespace, or beginning of line if already there.
-ARG is passed to `beginning-of-visual-line'."
+  "Move to indentation, or to the start of the line if already there.
+When ARG is not 1, move forward ARG - 1 lines first, matching
+`move-beginning-of-line'."
   (interactive "^p")
-  (let ((position (point)))
-    (back-to-indentation)
-    (when (= position (point))
-      (beginning-of-visual-line arg))))
+  (setq arg (or arg 1))
+  (if (/= arg 1)
+      (move-beginning-of-line arg)
+    (let ((orig (point)))
+      (back-to-indentation)
+      (when (= orig (point))
+        (move-beginning-of-line 1)))))
 
-;; Expand selection
+(keymap-global-set "<remap> <move-beginning-of-line>" #'pet/move-beginning-of-line)
+
+;;; Persistence and auto-save
+
+(use-package saveplace
+  :ensure nil
+  :init
+  (save-place-mode 1))
+
+;; Auto-save local non-encrypted files after 1 second of idle time.
+;; Set the interval before enabling the mode so Emacs builds a 1s timer.
+(defun pet/auto-save-visited-p ()
+  "Return non-nil when the current buffer is safe to auto-save on idle."
+  (and buffer-file-name
+       (not (string-suffix-p ".gpg" buffer-file-name))))
+
+(setq auto-save-visited-interval 1
+      auto-save-visited-predicate #'pet/auto-save-visited-p)
+(auto-save-visited-mode 1)
+
+;;; Editing packages
+
 (use-package expand-region
   :bind ("C-c e" . er/expand-region))
 
-;; Remember cursor position
-(use-feature saveplace
-  :config
-  (save-place-mode +1))
-
-;; Auto-save visited files (built-in, replaces super-save)
-(auto-save-visited-mode 1)
-(setq auto-save-visited-interval 1)
-
-;; Smart beginning of line
-(global-set-key (kbd "C-a") 'pet/move-beginning-of-line)
-
-;; Jump to last change
 (use-package goto-last-change
   :bind ("C-;" . goto-last-change))
 
-;; Structural editing for Lisp
+;; Structural editing for Lisp.  Unbind `M-s' and `M-?' so global Consult
+;; search commands and `xref-find-references' work inside Lisp buffers.
 (use-package paredit
-  :hook ((clojure-mode . paredit-mode)
-         (clojure-ts-mode . paredit-mode)
-         (cider-repl-mode . paredit-mode)
-         (emacs-lisp-mode . paredit-mode)
+  :hook ((emacs-lisp-mode . paredit-mode)
          (lisp-data-mode . paredit-mode)
-         (lisp-mode . paredit-mode)))
+         (lisp-mode . paredit-mode)
+         (clojure-ts-mode . paredit-mode)
+         (cider-repl-mode . paredit-mode))
+  :bind (:map paredit-mode-map
+              ("M-s" . nil)
+              ("M-?" . nil)))
 
-;; Snippets (tempel: lighter, native capf integration with corfu)
-(use-package tempel
-  :bind (("M-+" . tempel-complete)
-         ("M-*" . tempel-insert))
-  :init
-  (defun pet/tempel-setup-capf ()
-    "Add tempel to completion-at-point-functions."
-    (setq-local completion-at-point-functions
-                (cons #'tempel-expand
-                      completion-at-point-functions)))
-  :hook ((prog-mode . pet/tempel-setup-capf)
-         (text-mode . pet/tempel-setup-capf)
-         (conf-mode . pet/tempel-setup-capf)))
+;;; Jumping, windows, and popups
 
-(use-package tempel-collection
-  :after tempel)
+(use-package avy
+  :custom
+  (avy-keys '(?a ?o ?e ?u ?i ?d ?h ?t ?n ?s))
+  :bind (("C-c c" . avy-goto-char-2)
+         ("C-c l" . avy-goto-line)))
+
+(use-package ace-window
+  :custom
+  (aw-keys '(?a ?o ?e ?u ?h ?t ?n ?l))
+  :bind (("M-o" . ace-window)
+         ("C-x o" . ace-window)))
+
+;; Side-window Speedbar (built into Emacs 31).
+(use-package speedbar
+  :ensure nil
+  :bind ("M-I" . speedbar-window)
+  :custom
+  (speedbar-window-default-width 25)
+  (speedbar-window-max-width 40))
+
+(use-package popper
+  :demand t
+  :bind (("C-`" . popper-toggle)
+         ("M-`" . popper-cycle)
+         ("C-M-`" . popper-toggle-type))
+  :custom
+  (popper-group-function #'popper-group-by-project)
+  (popper-reference-buffers
+   '("\\*Messages\\*"
+     "Output\\*$"
+     "\\*Async Shell Command\\*"
+     "^\\*sly-"
+     help-mode
+     helpful-mode
+     compilation-mode))
+  :config
+  ;; `popper-group-by-project' checks `(fboundp 'project-root)', which is
+  ;; defined when `project' loads rather than autoloaded.
+  (require 'project)
+  (popper-mode 1)
+  (popper-echo-mode 1))
 
 (provide 'pet-editing)
 ;;; pet-editing.el ends here

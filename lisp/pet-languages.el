@@ -1,97 +1,179 @@
-;;; pet-languages.el --- programming language configuration -*- lexical-binding: t -*-
+;;; pet-languages.el --- programming languages, LSP, debugging, and AI -*- lexical-binding: t -*-
 ;;; Commentary:
+;;
+;; Tree-sitter defaults, Eglot LSP with safe explicit format-on-save, Flymake,
+;; Eldoc, Dape debugging, language modes (Elisp, Go, Clojure, Fish, SQL,
+;; Markdown, JSONC), and gptel AI integration.
+;;
 ;;; Code:
 
-(require 'no-littering)
-(require 'pet-packages)
 (require 'treesit)
+(require 'use-package)
 
-;; Built-in modes ship their own grammar sources. Keep sources for third-party
-;; modes explicit.
+(defvar gptel-backend)
+(defvar gptel-model)
+(defvar gptel-openai-oauth-login-method)
+(defvar sql-mode-map)
+(declare-function eglot-code-action-organize-imports "eglot")
+(declare-function eglot-format-buffer "eglot")
+(declare-function eglot-managed-p "eglot")
+(declare-function eglot-server-capable "eglot")
+(declare-function gptel-make-openai-oauth "gptel-openai-oauth")
+(declare-function no-littering-expand-var-file-name "no-littering")
+(declare-function sqlformat-buffer "sqlformat")
+(declare-function which-key-add-key-based-replacements "which-key")
+
+;;; Tree-sitter
+
+;; Built-in modes ship their own grammar sources; declare third-party grammars.
 (setq treesit-language-source-alist
       '((clojure "https://github.com/sogaiu/tree-sitter-clojure")
         (odin "https://github.com/tree-sitter-grammars/tree-sitter-odin")))
 
-(setopt treesit-auto-install-grammar 'always ; install missing grammars on demand
-        treesit-enabled-modes t)             ; prefer the *-ts-mode variant everywhere
+;; Install missing grammars on demand and prefer built-in `*-ts-mode' variants.
+(setopt treesit-auto-install-grammar 'always
+        treesit-enabled-modes t)
 
-;; Inline Emacs Lisp evaluation
+;; Emacs 31 maps `.json', `.toml', `.lua', `.yml'/`.yaml', and `Dockerfile'
+;; automatically via `treesit-enabled-modes'.  Register only what needs
+;; explicit wiring: `.jsonc' and `markdown-ts-mode' (so `elpa/markdown-mode'
+;; pulled in by Forge does not claim Markdown files, and so Eglot can autoload
+;; `markdown-ts-view-mode' for hover docs).
+(use-package json-ts-mode
+  :ensure nil
+  :mode "\\.jsonc\\'")
+
+(use-package markdown-ts-mode
+  :ensure nil
+  :commands (markdown-ts-mode markdown-ts-view-mode)
+  :mode ("\\.md\\'" "\\.markdown\\'"))
+
+;;; Language Server Protocol (Eglot) and debugging (Dape)
+
+(defun pet/eglot-format-and-save (&optional arg)
+  "Format an Eglot-managed buffer (and organize Go imports), then save it.
+ARG is forwarded to `save-buffer'.  Bound to `save-buffer' instead of
+`before-save-hook' so `auto-save-visited-mode' never reformats half-typed
+code or deletes unused imports on idle pauses."
+  (interactive "P")
+  (when (eglot-managed-p)
+    (when (derived-mode-p 'go-ts-mode)
+      (ignore-errors
+        (eglot-code-action-organize-imports (point-min) (point-max))))
+    (when (eglot-server-capable :documentFormattingProvider)
+      ;; A formatter error must never block saving the buffer.
+      (condition-case err
+          (eglot-format-buffer)
+        (error
+         (message "Saving %s unformatted: %s"
+                  (buffer-name) (error-message-string err))))))
+  (save-buffer arg))
+
+(with-eval-after-load 'which-key
+  (which-key-add-key-based-replacements "C-c s" "lsp"))
+
+(use-package eglot
+  :ensure nil
+  :defer t
+  :hook (((go-ts-mode go-mod-ts-mode go-work-ts-mode clojure-ts-mode)
+          . eglot-ensure))
+  ;; Use `C-c s' for LSP actions so they never collide with `C-c a' (`gptel-add'),
+  ;; `C-c l' (`avy-goto-line'), or CIDER's `C-c C-c' / `C-c C-f'.
+  :bind (:map eglot-mode-map
+              ([remap save-buffer] . pet/eglot-format-and-save)
+              ("C-c s f" . eglot-format-buffer)
+              ("C-c s r" . eglot-rename)
+              ("C-c s a" . eglot-code-actions)
+              ("C-c s o" . eglot-code-action-organize-imports))
+  :config
+  (setq eglot-autoshutdown t
+        eglot-autoreconnect t
+        eglot-extend-to-xref t
+        eglot-ignored-server-capabilities '(:foldingRangeProvider)
+        eglot-documentation-renderer 'markdown-ts-view-mode
+        eglot-code-action-indications nil))
+
+;; Load snippet support with Eglot so servers learn about it on first connect.
+(use-package eglot-tempel
+  :after eglot
+  :config
+  (eglot-tempel-mode 1))
+
+;; Press `C-x C-a' to load the debugger prefix (`b' breakpoint, `d' debug).
+(use-package dape
+  :bind-keymap ("C-x C-a" . dape-global-map))
+
+;;; Diagnostics, documentation, and general coding helpers
+
+(use-package flymake
+  :ensure nil
+  :hook (prog-mode . flymake-mode)
+  :bind (:map flymake-mode-map
+              ("C-c ! n" . flymake-goto-next-error)
+              ("C-c ! p" . flymake-goto-prev-error)
+              ("C-c ! l" . flymake-show-buffer-diagnostics)
+              ("C-c ! P" . flymake-show-project-diagnostics)))
+
+(use-package eldoc
+  :ensure nil
+  :defer t
+  :custom
+  (eldoc-echo-area-prefer-doc-buffer t))
+
+(use-package eldoc-box
+  :bind ("C-c d" . eldoc-box-help-at-point))
+
+(use-package hl-todo
+  :custom-face
+  (hl-todo ((t (:slant italic))))
+  :hook ((prog-mode . hl-todo-mode)
+         (yaml-ts-mode . hl-todo-mode)))
+
+(use-package rainbow-delimiters
+  :hook ((lisp-mode . rainbow-delimiters-mode)
+         (emacs-lisp-mode . rainbow-delimiters-mode)
+         (clojure-ts-mode . rainbow-delimiters-mode)
+         (cider-repl-mode . rainbow-delimiters-mode)))
+
+;;; Emacs Lisp
+
 (use-package eros
   :hook (emacs-lisp-mode . eros-mode))
 
-;; Elisp formatter
 (use-package elisp-autofmt
   :commands (elisp-autofmt-mode elisp-autofmt-buffer)
   :custom
   (elisp-autofmt-python-bin "python3"))
 
-;; Flymake (built-in, replaces flycheck)
-(use-feature flymake
-  :hook (prog-mode . flymake-mode)
-  :bind (:map flymake-mode-map
-              ("C-c ! n" . flymake-goto-next-error)
-              ("C-c ! p" . flymake-goto-prev-error)
-              ("C-c ! l" . flymake-show-buffer-diagnostics)))
-
-(use-feature ielm
+(use-package ielm
+  :ensure nil
+  :defer t
   :custom
-  ;; IELM input history is now persisted across sessions.
-  (ielm-history-file-name (no-littering-expand-var-file-name "ielm-history.eld"))
+  (ielm-history-file-name
+   (no-littering-expand-var-file-name "ielm-history.eld"))
   :config
   (setq ielm-prompt "λ "))
 
-;; Dim parentheses in Lisp
-(use-package paren-face
-  :config
-  (global-paren-face-mode 1))
+;;; Clojure
 
-(use-package rainbow-delimiters
-  :hook ((lisp-mode
-          emacs-lisp-mode
-          clojure-mode
-          clojure-ts-mode
-          cider-repl-mode) . rainbow-delimiters-mode))
-
-;; Lightweight configuration and data formats
-(use-feature json-ts-mode
-  :mode ("\\.json\\'" "\\.jsonc\\'"))
-
-(use-feature toml-ts-mode
-  :mode "\\.toml\\'")
-
-(use-feature lua-ts-mode
-  :mode "\\.lua\\'")
-
-;; Clojure
-(use-package clojure-mode
+(use-package clojure-ts-mode
+  :mode (("\\.clj\\'" . clojure-ts-mode)
+         ("\\.edn\\'" . clojure-ts-mode)
+         ("\\.cljs\\'" . clojure-ts-clojurescript-mode)
+         ("\\.cljc\\'" . clojure-ts-clojurec-mode)
+         ("\\.cljd\\'" . clojure-ts-clojuredart-mode))
   :custom
-  (clojure-toplevel-inside-comment-form t)
-  (clojure-indent-style 'align-arguments)
-  :mode (("\\.clj\\'" . clojure-mode)
-         ("\\.cljs\\'" . clojurescript-mode)
-         ("\\.cljc\\'" . clojurec-mode)
-         ("\\.cljd\\'" . clojuredart-mode)
-         ("\\.edn\\'" . edn-mode))
-  :hook ((clojure-mode
-          clojurescript-mode
-          clojurec-mode
-          clojuredart-mode
-          edn-mode) . subword-mode)
-  :bind (:map clojure-mode-map
-              ([remap paredit-forward] . clojure-forward-logical-sexp)
-              ([remap paredit-backward] . clojure-backward-logical-sexp)))
+  (clojure-ts-toplevel-inside-comment-form t)
+  :hook (clojure-ts-mode . subword-mode))
 
+;; CIDER enables `cider-mode' automatically on jack-in or connect via
+;; `cider-auto-mode', keeping buffers clean until a REPL is active.
 (use-package cider
-  :after clojure-mode
-  :hook ((clojure-mode
-          clojurescript-mode
-          clojurec-mode
-          clojuredart-mode) . cider-mode)
+  :defer t
   :custom
   (cider-eldoc-display-for-symbol-at-point nil)
   (cider-repl-display-help-banner nil)
   (cider-save-file-on-load t)
-  (cider-history-file (no-littering-expand-var-file-name "nrepl-history"))
   (nrepl-hide-special-buffers t)
   (cider-repl-display-output-before-window-boundaries t)
   (cider-use-xref nil)
@@ -99,45 +181,45 @@
   :bind (:map cider-repl-mode-map
               ("C-c C-l" . cider-repl-clear-buffer)))
 
-;; Documentation
-(use-feature eldoc
-  :custom
-  (eldoc-echo-area-prefer-doc-buffer t))
+;;; Shell and SQL
 
-(use-package eldoc-box
-  :bind ("C-c d" . eldoc-box-help-at-point))
-
-;; Fish shell
 (use-package fish-mode
-  :mode "\\.fish\\'")
+  :defer t)
 
-;; YAML (built-in tree-sitter mode)
-(use-feature yaml-ts-mode
-  :mode "\\.ya?ml\\'")
-
-;; Markdown (built-in tree-sitter mode, still experimental: live-fontified
-;; code blocks, inline images, Org-like heading editing)
-(use-feature markdown-ts-mode
-  :mode ("\\.md\\'" "\\.markdown\\'"))
-
-;; Docker (built-in tree-sitter mode)
-(use-feature dockerfile-ts-mode
-  :mode "Dockerfile\\'")
-
-;; Highlight TODO/FIXME/etc
-(use-package hl-todo
-  :custom-face
-  (hl-todo ((t (:slant italic))))
-  :hook ((prog-mode . hl-todo-mode)
-         (yaml-ts-mode . hl-todo-mode)))
-
-;; SQL formatting
 (use-package sqlformat
   :if (executable-find "sqlfluff")
-  :hook (sql-mode . sqlformat-on-save-mode)
+  :commands (sqlformat sqlformat-buffer)
+  :preface
+  (defun pet/sql-format-and-save (&optional arg)
+    "Format the current SQL buffer with sqlfluff, then save it.
+ARG is forwarded to `save-buffer'."
+    (interactive "P")
+    (condition-case err
+        (sqlformat-buffer)
+      (error
+       (message "Saving %s unformatted: %s"
+                (buffer-name) (error-message-string err))))
+    (save-buffer arg))
+  :init
+  (with-eval-after-load 'sql
+    (keymap-set sql-mode-map "<remap> <save-buffer>" #'pet/sql-format-and-save))
+  :custom
+  (sqlformat-command 'sqlfluff)
+  (sqlformat-args '("--dialect" "postgres")))
+
+;;; AI (gptel)
+
+(use-package gptel
+  :commands (gptel gptel-send gptel-menu gptel-rewrite gptel-add)
+  :bind (("C-c a" . gptel-add)
+         ("C-c i" . gptel-menu))
+  :custom
+  (gptel-model 'gpt-5.6-sol)
+  (gptel-openai-oauth-login-method 'device)
+  :custom-face
+  (gptel-context-highlight-face ((t (:background unspecified :extend nil))))
   :config
-  (setq sqlformat-command 'sqlfluff
-        sqlformat-args '("--dialect" "postgres")))
+  (setq gptel-backend (gptel-make-openai-oauth "OpenAI-sub")))
 
 (provide 'pet-languages)
 ;;; pet-languages.el ends here

@@ -1,74 +1,64 @@
-;;; pet-git.el --- source code management -*- lexical-binding: t -*-
+;;; pet-git.el --- Git and version control -*- lexical-binding: t -*-
 ;;; Commentary:
+;;
+;; Built-in VC defaults, Magit, Forge, diff-hl indicators, and Git helpers.
+;;
 ;;; Code:
 
-(require 'pet-packages)
+(require 'use-package)
 
-(use-feature vc
+(use-package vc
+  :ensure nil
+  :defer t
+  :init
+  ;; Only Git is used; skipping other VC backends removes probe overhead on
+  ;; every file open, locally and over TRAMP.
+  (setq vc-handled-backends '(Git)
+        vc-follow-symlinks t)
   :custom
-  ;; vc-dir now hides up-to-date files on refresh by itself.
   (vc-dir-auto-hide-up-to-date 'revert)
-  ;; Allow rewriting already-pushed history (jj, force-pushed branches).
   (vc-allow-rewriting-published-history t))
 
-;; Magical Git GUI
 (use-package magit
   :preface
-  (defun pet/git-commit-auto-fill-everywhere ()
-    "Keep Git commit bodies within 72 columns."
-    (setq-local fill-column 72)
-    (setq-local comment-auto-fill-only-comments nil))
-  :custom (git-commit-summary-max-length 72)
+  (defun pet/git-commit-fill-column ()
+    "Wrap Git commit bodies at 72 columns."
+    (setq-local fill-column 72))
+  :custom
+  (git-commit-summary-max-length 72)
   :bind ("C-c g" . magit-status)
-  :hook (git-commit-mode . pet/git-commit-auto-fill-everywhere))
+  :hook (git-commit-mode . pet/git-commit-fill-column))
 
-;; GitHub/GitLab integration
+;; GitHub and GitLab integration (Magit binds `'' and `N' to `forge-dispatch').
 (use-package forge
-  :after magit
-  :bind ("C-c C-g" . forge-dispatch))
+  :after magit)
 
-;; Create .gitignore files
 (use-package gitignore-templates
   :commands (gitignore-templates-insert
              gitignore-templates-new-file))
 
-;; Copy links to files on forge
-(use-package git-link)
+(use-package git-link
+  :defer t)
 
-;; Git changes in the fringe
-(use-package git-gutter-fringe
-  :functions (global-git-gutter-mode git-gutter:update-all-windows
-              pet/git-gutter-theme-colors)
+;; Show uncommitted hunks in the fringe (or margin in terminals), staying off
+;; remote TRAMP files to avoid SSH polling.
+(use-package diff-hl
   :demand t
+  :preface
+  (defun pet/diff-hl-update-margin (&optional frame)
+    "Use margin indicators on terminal FRAME and fringes on graphical frames."
+    (unless (frame-parent frame)
+      (diff-hl-margin-mode (if (display-graphic-p frame) -1 1))))
   :custom
-  (git-gutter:update-interval 0.2)
-  :hook (magit-post-refresh . git-gutter:update-all-windows)
+  (diff-hl-disable-on-remote t)
+  :hook ((dired-mode . diff-hl-dired-mode-unless-remote)
+         (magit-post-refresh . diff-hl-magit-post-refresh))
   :config
-  ;; Thin bars instead of the default wide bitmaps.
-  (dolist (bitmap '(git-gutter-fr:added
-                    git-gutter-fr:modified
-                    git-gutter-fr:deleted))
-    (define-fringe-bitmap bitmap [#b00110000] 1 8 '(top t)))
-
-  ;; Modus-family themes (Modus, Ef, Cendre) only set a background on these
-  ;; faces, but thin bars are drawn with the foreground.  Use the theme's diff
-  ;; colors for that.
-  (declare-function modus-themes-known-p "modus-themes")
-  (declare-function modus-themes-get-color-value "modus-themes")
-  (defun pet/git-gutter-theme-colors (theme &rest _)
-    "Color the git-gutter fringe bars with THEME's diff colors."
-    (when (and (fboundp 'modus-themes-known-p)
-               (modus-themes-known-p theme))
-      (let ((color (lambda (name) (modus-themes-get-color-value name t theme))))
-        (custom-theme-set-faces
-         theme
-         `(git-gutter-fr:added ((t (:foreground ,(funcall color 'fg-added)))) t)
-         `(git-gutter-fr:modified ((t (:foreground ,(funcall color 'fg-changed)))) t)
-         `(git-gutter-fr:deleted ((t (:foreground ,(funcall color 'fg-removed)))) t)))))
-  (add-hook 'enable-theme-functions #'pet/git-gutter-theme-colors)
-  (mapc #'pet/git-gutter-theme-colors custom-enabled-themes)
-
-  (global-git-gutter-mode 1))
+  (global-diff-hl-mode 1)
+  (diff-hl-flydiff-mode 1)
+  (if (daemonp)
+      (add-hook 'after-make-frame-functions #'pet/diff-hl-update-margin)
+    (pet/diff-hl-update-margin (selected-frame))))
 
 (provide 'pet-git)
 ;;; pet-git.el ends here
