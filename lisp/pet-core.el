@@ -18,6 +18,7 @@
 
 (use-package no-littering
   :demand t
+  :functions no-littering-theme-backups
   :config
   (no-littering-theme-backups))
 
@@ -48,9 +49,13 @@
       kept-old-versions 5)
 
 ;; Auto-revert files and Dired buffers when changed on disk.
-(setq auto-revert-verbose nil
-      global-auto-revert-non-file-buffers t)
-(global-auto-revert-mode 1)
+(use-package autorevert
+  :ensure nil
+  :custom
+  (auto-revert-verbose nil)
+  (global-auto-revert-non-file-buffers t)
+  :config
+  (global-auto-revert-mode 1))
 
 ;; Built-in Emacs 31 ergonomics and UI/redisplay performance.
 (repeat-mode 1)
@@ -78,6 +83,7 @@
 ;; login shell environment before packages resolve external programs.
 (use-package exec-path-from-shell
   :if (or (daemonp) (display-graphic-p))
+  :functions exec-path-from-shell-initialize
   :custom
   (exec-path-from-shell-variables '("PATH" "MANPATH" "SSH_AUTH_SOCK"))
   :config
@@ -236,13 +242,14 @@
 
 ;; On macOS, map Command to Meta and Option to Super.  Keep `M-h' as
 ;; `mark-paragraph' in terminal frames while letting GUI frames hide Emacs.
+(defun pet/mac-hide-or-mark-paragraph ()
+  "Hide Emacs in macOS graphical frames, or mark paragraph in terminals."
+  (interactive)
+  (call-interactively (if (display-graphic-p)
+                          #'ns-do-hide-emacs
+                        #'mark-paragraph)))
+
 (when (eq system-type 'darwin)
-  (defun pet/mac-hide-or-mark-paragraph ()
-    "Hide Emacs in macOS graphical frames, or mark paragraph in terminals."
-    (interactive)
-    (call-interactively (if (display-graphic-p)
-                            #'ns-do-hide-emacs
-                          #'mark-paragraph)))
   (setq ns-command-modifier 'meta
         ns-option-modifier 'super)
   (keymap-global-set "M-h" #'pet/mac-hide-or-mark-paragraph)

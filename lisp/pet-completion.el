@@ -11,12 +11,16 @@
 
 (defvar no-littering-etc-directory)
 (defvar no-littering-var-directory)
+(declare-function consult-xref "consult-xref")
+(declare-function corfu-history-mode "corfu-history")
+(declare-function corfu-popupinfo-mode "corfu-popupinfo")
 (declare-function nerd-icons-corfu-formatter "nerd-icons-corfu")
 (declare-function tempel-expand "tempel")
 
 ;;; Minibuffer completion and search
 
 (use-package vertico
+  :functions vertico-mode
   :custom
   (vertico-cycle t)
   :init
@@ -32,6 +36,7 @@
   :hook (rfn-eshadow-update-overlay . vertico-directory-tidy))
 
 (use-package marginalia
+  :functions marginalia-mode
   :init
   (marginalia-mode 1))
 
@@ -39,6 +44,7 @@
 ;; immediately instead of waiting for a later hook run.
 (use-package nerd-icons-completion
   :after marginalia
+  :functions nerd-icons-completion-mode
   :config
   (nerd-icons-completion-mode 1))
 
@@ -57,9 +63,9 @@
   (completion-pcm-leading-wildcard t))
 
 (use-package consult
-  :init
-  (setq xref-show-xrefs-function #'consult-xref
-        xref-show-definitions-function #'consult-xref)
+  :custom
+  (xref-show-xrefs-function #'consult-xref)
+  (xref-show-definitions-function #'consult-xref)
   :bind (([remap switch-to-buffer] . consult-buffer)
          ([remap project-switch-to-buffer] . consult-project-buffer)
          ([remap yank-pop] . consult-yank-pop)
@@ -73,6 +79,7 @@
          ("M-s M-b" . consult-buffer)))
 
 (use-package embark
+  :functions embark-prefix-help-command
   :init
   (setq prefix-help-command #'embark-prefix-help-command)
   :bind (("C-." . embark-act)
@@ -89,6 +96,7 @@
 (use-package recentf
   :ensure nil
   :defer 1
+  :functions recentf-expand-file-name
   :custom
   (recentf-max-menu-items 100)
   (recentf-max-saved-items 100)
@@ -105,6 +113,7 @@
 
 (use-package corfu
   :demand t
+  :functions global-corfu-mode
   :custom
   (corfu-cycle t)
   ;; Avoid rapid LSP completionItem/resolve churn, especially over TRAMP.
@@ -127,6 +136,7 @@
 ;; then dabbrev words.
 (use-package cape
   :defer t
+  :functions (cape-file cape-dabbrev)
   :init
   (add-hook 'completion-at-point-functions #'cape-file 10)
   (add-hook 'completion-at-point-functions #'cape-dabbrev 20))

@@ -8,6 +8,7 @@
 
 (require 'use-package)
 
+(declare-function diff-hl-flydiff-mode "diff-hl-flydiff")
 (declare-function modus-themes-get-color-value "modus-themes")
 (declare-function modus-themes-known-p "modus-themes")
 
@@ -29,9 +30,9 @@
   ;; Only Git is used; skipping other VC backends removes probe overhead on
   ;; every file open, locally and over TRAMP.
   (setq vc-handled-backends '(Git)
-        vc-follow-symlinks t
-        vc-git-program pet/local-git-executable)
+        vc-follow-symlinks t)
   :custom
+  (vc-git-program pet/local-git-executable)
   (vc-dir-auto-hide-up-to-date 'revert)
   (vc-allow-rewriting-published-history t))
 
@@ -81,6 +82,7 @@ faces, which paints a solid fringe block behind a bright outline bitmap."
 
 (use-package diff-hl
   :demand t
+  :functions global-diff-hl-mode
   :custom
   (diff-hl-disable-on-remote t)
   (diff-hl-draw-borders nil)

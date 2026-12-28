@@ -13,6 +13,7 @@
 (defvar compilation-error-regexp-alist)
 (defvar compilation-error-regexp-alist-alist)
 (defvar dape-configs)
+(defvar eglot-server-programs)
 (declare-function project-current "project")
 (declare-function project-root "project")
 

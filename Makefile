@@ -26,37 +26,42 @@ check-files:
 	@echo "Elisp syntax and documentation checks passed."
 
 check-compile:
-	@$(EMACS) --batch -Q --init-directory "$(CURDIR)" \
-		--eval "(progn \
-			(require 'bytecomp) \
-			(require 'package) \
-			(push (expand-file-name \"lisp\" user-emacs-directory) load-path) \
-			(package-initialize) \
-			(let* ((tmp (make-temp-file \"dot-emacs-bc-\" t)) \
-			       (byte-compile-dest-file-function \
-			        (lambda (f) \
-			          (expand-file-name (concat (file-name-base f) \".elc\") tmp))) \
-			       (own-files (append (list \"early-init.el\" \"init.el\") \
-			                          (directory-files \"lisp\" t \"[.]el\\\\'\"))) \
-			       (own-warnings nil) \
-			       (orig-log byte-compile-log-warning-function)) \
-			  (let ((byte-compile-log-warning-function \
-			         (lambda (string &optional position fill level) \
-			           (when (and byte-compile-current-file \
-			                      (not (string-match-p \"/elpa/\" byte-compile-current-file)) \
-			                      (not (string-match-p \"Package cl is deprecated\" string))) \
-			             (push (format \"%s: %s\" (file-relative-name byte-compile-current-file) string) \
-			                   own-warnings)) \
-			           (funcall orig-log string position fill level)))) \
-			    (unwind-protect \
-			        (dolist (f own-files) \
-			          (unless (byte-compile-file f) \
-			            (push (format \"%s: compilation failed\" f) own-warnings))) \
-			      (delete-directory tmp t))) \
-			  (when own-warnings \
-			    (dolist (w (nreverse own-warnings)) \
-			      (princ (concat w \"\n\"))) \
-			    (kill-emacs 1))))"
+	@for file in $(ELISP_FILES); do \
+		$(EMACS) --batch -Q --init-directory "$(CURDIR)" \
+			--eval "(progn \
+				(require 'bytecomp) \
+				(push (expand-file-name \"lisp\" user-emacs-directory) load-path) \
+				(if (equal \"$$file\" \"init.el\") \
+				    (progn (require 'package) (package-initialize)) \
+				  (let ((elpa (expand-file-name \"elpa\" user-emacs-directory))) \
+				    (when (file-directory-p elpa) \
+				      (dolist (dir (directory-files elpa t \"\\\\\`[^.]\")) \
+				        (when (and (file-directory-p dir) \
+				                   (not (member (file-name-nondirectory dir) \
+				                                '(\"archives\" \"gnupg\")))) \
+				          (push dir load-path)))))) \
+				(let* ((byte-compile-dest-file-function #'ignore) \
+				       (own-warnings nil) \
+				       (orig-log byte-compile-log-warning-function) \
+				       (byte-compile-log-warning-function \
+				        (lambda (string &optional position fill level) \
+				          (when (and byte-compile-current-file \
+				                     (not (string-match-p \"/elpa/\" byte-compile-current-file)) \
+				                     (not (and (equal \"$$file\" \"init.el\") \
+				                               (string-match-p \"Package cl is deprecated\" string)))) \
+				            (push (format \"%s: %s\" \
+				                          (file-relative-name byte-compile-current-file) \
+				                          string) \
+				                  own-warnings)) \
+				          (funcall orig-log string position fill level)))) \
+				  (unless (byte-compile-file \"$(CURDIR)/$$file\") \
+				    (push (format \"%s: compilation failed\" \"$$file\") own-warnings)) \
+				  (when own-warnings \
+				    (dolist (w (nreverse own-warnings)) \
+				      (princ (concat w \"\\n\"))) \
+				    (kill-emacs 1))))" \
+			|| exit 1; \
+	done
 	@echo "Elisp byte-compilation checks passed."
 
 check-startup:

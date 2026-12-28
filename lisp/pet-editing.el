@@ -8,6 +8,8 @@
 
 (require 'use-package)
 
+(declare-function popper-echo-mode "popper-echo")
+
 ;;; Core editing defaults
 
 (setq-default fill-column 80
@@ -141,6 +143,7 @@ When ARG is not 1, move forward ARG - 1 lines first, matching
 
 (use-package popper
   :demand t
+  :functions popper-mode
   :bind (("C-`" . popper-toggle)
          ("M-`" . popper-cycle)
          ("C-M-`" . popper-toggle-type))

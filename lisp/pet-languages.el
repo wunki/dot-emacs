@@ -98,6 +98,7 @@ code or deletes unused imports on idle pauses."
 ;; Load snippet support with Eglot so servers learn about it on first connect.
 (use-package eglot-tempel
   :after eglot
+  :functions eglot-tempel-mode
   :config
   (eglot-tempel-mode 1))
 
@@ -171,6 +172,7 @@ code or deletes unused imports on idle pauses."
 
 (use-package elisp-demos
   :defer t
+  :functions elisp-demos-advice-helpful-update
   :init
   (with-eval-after-load 'helpful
     (advice-add 'helpful-update :after #'elisp-demos-advice-helpful-update)))
@@ -206,8 +208,12 @@ code or deletes unused imports on idle pauses."
 
 ;; CIDER enables `cider-mode' automatically on jack-in or connect via
 ;; `cider-auto-mode', keeping buffers clean until a REPL is active.
+;; Skip compile-time loading (`:no-require') because CIDER's `queue'
+;; dependency still loads deprecated `cl' when expanded from source.
 (use-package cider
   :defer t
+  :no-require t
+  :defines cider-repl-mode-map
   :custom
   (cider-eldoc-display-for-symbol-at-point nil)
   (cider-repl-display-help-banner nil)

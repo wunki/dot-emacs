@@ -10,6 +10,7 @@
 
 (defvar project-prefix-map)
 (defvar project-switch-commands)
+(declare-function ghostel-project "ghostel-project")
 
 ;;; Terminal client capabilities and Ghostel
 
@@ -35,6 +36,7 @@
 ;; KKP distinguishes modified keys that terminals otherwise report identically.
 (use-package kkp
   :if (or (daemonp) (not (display-graphic-p)))
+  :functions global-kkp-mode
   :config
   (global-kkp-mode 1))
 

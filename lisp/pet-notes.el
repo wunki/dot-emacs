@@ -18,16 +18,7 @@
   "Directory holding personal Denote notes.")
 
 (defvar-keymap pet/notes-map
-  :doc "Keymap for creating, connecting, and retrieving notes."
-  "n" #'denote
-  "f" #'denote-open-or-create
-  "l" #'denote-link-or-create
-  "b" #'denote-backlinks
-  "g" #'consult-denote-grep
-  "d" #'denote-sort-dired
-  "j" #'denote-journal-new-or-existing-entry
-  "r" #'denote-rename-file
-  "x" #'denote-region)
+  :doc "Keymap for creating, connecting, and retrieving notes.")
 
 (keymap-global-set "C-c n" pet/notes-map)
 
@@ -100,20 +91,32 @@
   (denote-directory pet/notes-directory)
   ;; Build keyword completion from the notes we actually create.
   (denote-known-keywords nil)
+  :bind (:map pet/notes-map
+              ("n" . denote)
+              ("f" . denote-open-or-create)
+              ("l" . denote-link-or-create)
+              ("b" . denote-backlinks)
+              ("d" . denote-sort-dired)
+              ("r" . denote-rename-file)
+              ("x" . denote-region))
   :hook ((after-init . denote-rename-buffer-mode)
          (dired-mode . denote-dired-mode-in-directories)))
 
 (use-package denote-journal
-  :defer t
+  :bind (:map pet/notes-map
+              ("j" . denote-journal-new-or-existing-entry))
   :custom
   (denote-journal-title-format 'day-date-month-year))
 
 (use-package consult-denote
-  :after denote
+  :functions consult-denote-mode
+  :bind (:map pet/notes-map
+              ("g" . consult-denote-grep))
   :custom
   (consult-denote-grep-command #'consult-ripgrep)
-  :config
-  (consult-denote-mode 1))
+  :init
+  (with-eval-after-load 'denote
+    (consult-denote-mode 1)))
 
 (use-package olivetti
   :custom

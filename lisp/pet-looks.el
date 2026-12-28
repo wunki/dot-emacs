@@ -139,6 +139,7 @@
 
 (use-package ligature
   :if (or (daemonp) (display-graphic-p))
+  :functions (ligature-set-ligatures global-ligature-mode)
   :config
   (ligature-set-ligatures
    'prog-mode
@@ -166,6 +167,7 @@
   :hook (dired-mode . nerd-icons-dired-mode))
 
 (use-package doom-modeline
+  :functions doom-modeline-mode
   :init (doom-modeline-mode 1)
   :custom
   (doom-modeline-icon t)
