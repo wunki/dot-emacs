@@ -200,9 +200,11 @@ code or deletes unused imports on idle pauses."
 (use-package clojure-ts-mode
   :mode (("\\.clj\\'" . clojure-ts-mode)
          ("\\.edn\\'" . clojure-ts-mode)
+         ("\\.bb\\'" . clojure-ts-mode)
          ("\\.cljs\\'" . clojure-ts-clojurescript-mode)
          ("\\.cljc\\'" . clojure-ts-clojurec-mode)
          ("\\.cljd\\'" . clojure-ts-clojuredart-mode))
+  :interpreter ("bb" . clojure-ts-mode)
   :custom
   (clojure-ts-toplevel-inside-comment-form t)
   :hook (clojure-ts-mode . subword-mode))
@@ -219,9 +221,14 @@ code or deletes unused imports on idle pauses."
   (cider-eldoc-display-for-symbol-at-point nil)
   (cider-repl-display-help-banner nil)
   (cider-save-file-on-load t)
+  (cider-ns-save-files-on-refresh t)
   (nrepl-hide-special-buffers t)
   (cider-repl-display-output-before-window-boundaries t)
-  (cider-use-xref nil)
+  (cider-repl-buffer-size-limit 10000)
+  ;; Keep `cider-use-xref' enabled (disabling it makes CIDER bind `M-.'
+  ;; directly to `cider-find-var'), and place CIDER's xref backend behind
+  ;; Eglot so `clojure-lsp' resolves definitions first with CIDER as fallback.
+  (cider-xref-fn-depth 90)
   (cider-font-lock-dynamically nil)
   :bind (:map cider-repl-mode-map
               ("C-c C-l" . cider-repl-clear-buffer)))

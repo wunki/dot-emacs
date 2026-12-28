@@ -154,6 +154,7 @@ When ARG is not 1, move forward ARG - 1 lines first, matching
      "Output\\*$"
      "\\*Async Shell Command\\*"
      "^\\*sly-"
+     "^\\*cider-"
      help-mode
      helpful-mode
      compilation-mode))
