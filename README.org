@@ -29,13 +29,14 @@ pre-frame GUI chrome. =init.el= loads =etc/custom.el=, initializes
   shell =PATH=), Dired, =which-key=, =helpful=, compilation colors, and global
   keybindings
 - =pet-editing.el=: buffer editing defaults, auto-save, =saveplace=,
-  =paredit=, =avy=, =ace-window=, =speedbar=, and =popper=
+  =expreg=, =goto-chg=, =vundo=, =jinx=, =paredit=, =avy=, =ace-window=,
+  =speedbar=, and =popper=
 - =pet-completion.el=: minibuffer (=vertico=, =marginalia=, =orderless=,
   =consult=, =embark=), in-buffer completion (=corfu=, =cape=), and snippets
   (=tempel=)
 - =pet-looks.el=: Fontaine font presets, themes, ligatures, Nerd Font icons,
   and =doom-modeline=
-- =pet-terminal.el=: =eat=, tmux clipboard, =kkp=, mouse support, daemon
+- =pet-terminal.el=: =ghostel=, tmux clipboard, =kkp=, mouse support, daemon
   terminal layout restore, and SSH TRAMP
 - =pet-git.el=: VC (=Git= only), =magit=, =forge=, =diff-hl=, and Git helpers
 - =pet-notes.el=: Org mode, Denote, =consult-denote=, =olivetti=, and

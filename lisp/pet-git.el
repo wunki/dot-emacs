@@ -37,10 +37,6 @@
 (use-package forge
   :after magit)
 
-(use-package gitignore-templates
-  :commands (gitignore-templates-insert
-             gitignore-templates-new-file))
-
 (use-package git-link
   :defer t)
 

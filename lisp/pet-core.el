@@ -197,7 +197,7 @@
   :ensure nil
   :bind (:map goto-address-highlight-keymap
               ("C-c C-o" . goto-address-at-point))
-  :hook ((magit-process-mode eat-mode) . goto-address-mode)
+  :hook (magit-process-mode . goto-address-mode)
   :custom
   (goto-address-mail-face 'link)
   (goto-address-mail-mouse-face 'highlight))

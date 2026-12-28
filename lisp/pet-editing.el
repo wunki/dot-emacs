@@ -65,11 +65,36 @@ When ARG is not 1, move forward ARG - 1 lines first, matching
 
 ;;; Editing packages
 
-(use-package expand-region
-  :bind ("C-c e" . er/expand-region))
+(use-package expreg
+  :bind (("C-c e" . expreg-expand)
+         ("C-c E" . expreg-contract)))
 
-(use-package goto-last-change
-  :bind ("C-;" . goto-last-change))
+(use-package goto-chg
+  :bind (("C-;" . goto-last-change)
+         ("C-:" . goto-last-change-reverse)))
+
+(use-package vundo
+  :bind ("C-x u" . vundo)
+  :custom
+  (vundo-glyph-alist vundo-unicode-symbols))
+
+(defun pet/jinx-available-p ()
+  "Return non-nil when `jinx' can load or compile its native Enchant module."
+  (and module-file-suffix
+       (or (locate-library
+            (file-name-with-extension "jinx-mod" module-file-suffix) t)
+           (and (executable-find "pkg-config")
+                (zerop (call-process "pkg-config" nil nil nil
+                                     "--exists" "enchant-2"))))))
+
+;; Fast async spell-checking via Enchant.  Guarded so machines without
+;; `enchant-2' (Homebrew `enchant' or Linux `libenchant-2-dev') still start
+;; cleanly without a native-module compilation error.
+(use-package jinx
+  :if (pet/jinx-available-p)
+  :hook (after-init . global-jinx-mode)
+  :bind (([remap ispell-word] . jinx-correct)
+         ("C-M-$" . jinx-languages)))
 
 ;; Structural editing for Lisp.  Unbind `M-s' and `M-?' so global Consult
 ;; search commands and `xref-find-references' work inside Lisp buffers.

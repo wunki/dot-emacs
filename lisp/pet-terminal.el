@@ -1,7 +1,7 @@
 ;;; pet-terminal.el --- terminal emulator, daemon sessions, and TRAMP -*- lexical-binding: t -*-
 ;;; Commentary:
 ;;
-;; Terminal client capabilities (tmux clipboard, KKP, mouse), Eat terminal
+;; Terminal client capabilities (tmux clipboard, KKP, mouse), Ghostel terminal
 ;; emulator, terminal daemon layout persistence, and SSH TRAMP configuration.
 ;;
 ;;; Code:
@@ -9,8 +9,9 @@
 (require 'use-package)
 
 (defvar project-prefix-map)
+(defvar project-switch-commands)
 
-;;; Terminal client capabilities and Eat
+;;; Terminal client capabilities and Ghostel
 
 ;; Send kills through tmux to its paste buffer and the local clipboard via OSC 52.
 (use-package term/tmux
@@ -19,30 +20,17 @@
   :config
   (add-to-list 'xterm-tmux-extra-capabilities 'setSelection))
 
-(use-package eat
-  :preface
-  (defun pet/eat-display-tweaks ()
-    "Prevent recentering in Eat so full-screen TUIs redraw cleanly."
-    (setq-local scroll-conservatively 10000))
-  (defun pet/eat-with-connection-locals (orig &rest args)
-    "Apply connection-local variables around ORIG called with ARGS.
-Ensures remote `eat' and `eat-project' pick up the TRAMP SSH shell profile
-even when invoked from Dired, Magit, or a local buffer."
-    (with-connection-local-variables
-      (apply orig args)))
+(use-package ghostel
   :init
   (with-eval-after-load 'project
-    (keymap-set project-prefix-map "t" #'eat-project))
-  :bind ("C-c t" . eat)
-  :custom
-  (eat-kill-buffer-on-exit t)
-  :hook (eat-mode . pet/eat-display-tweaks)
+    (keymap-set project-prefix-map "t" #'ghostel-project)
+    (add-to-list 'project-switch-commands '(ghostel-project "Ghostel") t))
+  :bind ("C-c t" . ghostel)
   :config
-  ;; Prefer Fish locally without assuming a Homebrew path.  The SSH TRAMP
-  ;; profile below overrides this so remote Eat starts the remote login shell.
+  ;; Prefer Fish locally without assuming a Homebrew path; remote TRAMP
+  ;; sessions resolve their own shell natively via `ghostel-tramp-shells'.
   (when-let* ((fish (executable-find "fish")))
-    (setq explicit-shell-file-name fish))
-  (advice-add 'eat--1 :around #'pet/eat-with-connection-locals))
+    (setq ghostel-shell fish)))
 
 ;; KKP distinguishes modified keys that terminals otherwise report identically.
 (use-package kkp
@@ -130,13 +118,10 @@ NAME is the file path being saved."
   ;; ~/.local/bin and mise shims.
   (add-to-list 'tramp-remote-path 'tramp-own-remote-path)
 
-  ;; Run async remote processes directly over the ControlMaster socket, and
-  ;; override any local macOS Fish path so remote Eat starts the remote login
-  ;; shell (Eat runs `sh -c <program>').
+  ;; Run async remote processes directly over the ControlMaster socket.
   (connection-local-set-profile-variables
    'pet/tramp-ssh-profile
-   '((tramp-direct-async-process . t)
-     (explicit-shell-file-name . "exec ${SHELL:-/bin/sh} -l")))
+   '((tramp-direct-async-process . t)))
   (connection-local-set-profiles
    '(:application tramp :protocol "ssh")
    'pet/tramp-ssh-profile)
