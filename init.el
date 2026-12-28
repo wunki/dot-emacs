@@ -6,8 +6,6 @@
 ;;; Code:
 
 (add-to-list 'load-path (expand-file-name "lisp" user-emacs-directory))
-(add-to-list 'elisp-flymake-byte-compile-load-path
-             (expand-file-name "lisp" user-emacs-directory))
 
 ;; Trust elisp files inside this configuration directory.
 (add-to-list 'trusted-content
@@ -25,6 +23,9 @@
 (package-initialize)
 (unless package-archive-contents
   (package-refresh-contents))
+
+;; Give live Elisp Flymake access to `lisp/' and all installed `elpa/' packages.
+(setq elisp-flymake-byte-compile-load-path (cons "./" load-path))
 
 (require 'use-package)
 (setq use-package-always-ensure t)

@@ -139,6 +139,42 @@ code or deletes unused imports on idle pauses."
 
 ;;; Emacs Lisp
 
+(use-package elisp-mode
+  :ensure nil
+  :defer t
+  :preface
+  (defun pet/elisp-eldoc-setup ()
+    "Show live variable values alongside docstrings in Eldoc."
+    (remove-hook 'eldoc-documentation-functions #'elisp-eldoc-var-docstring t)
+    (add-hook 'eldoc-documentation-functions
+              #'elisp-eldoc-var-docstring-with-value nil t))
+  :custom
+  ;; Enable Emacs 31's semantic analyzer (locals, globals, macros, faces,
+  ;; unused bindings).
+  (elisp-fontify-semantically t)
+  :hook (emacs-lisp-mode . pet/elisp-eldoc-setup)
+  ;; Match SLY and CIDER eval/REPL muscle memory.
+  :bind (:map emacs-lisp-mode-map
+              ("C-c C-c" . eval-defun)
+              ("C-c C-k" . eval-buffer)
+              ("C-c C-z" . ielm)))
+
+(use-package pp
+  :ensure nil
+  :bind ([remap eval-expression] . pp-eval-expression))
+
+(use-package macrostep
+  :bind ((:map emacs-lisp-mode-map
+               ("C-c C-m" . macrostep-expand))
+         (:map lisp-interaction-mode-map
+               ("C-c C-m" . macrostep-expand))))
+
+(use-package elisp-demos
+  :defer t
+  :init
+  (with-eval-after-load 'helpful
+    (advice-add 'helpful-update :after #'elisp-demos-advice-helpful-update)))
+
 (use-package eros
   :hook (emacs-lisp-mode . eros-mode))
 
