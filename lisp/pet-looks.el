@@ -77,7 +77,7 @@
                    :bold-weight medium
                    :italic-family nil
                    :italic-slant italic
-                   :line-spacing (2 . 2))))
+                   :line-spacing (1 . 1))))
   (if (daemonp)
       (add-hook 'after-make-frame-functions #'pet/setup-fontaine-for-frame)
     (pet/setup-fontaine-for-frame (selected-frame))))
