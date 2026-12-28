@@ -118,10 +118,12 @@ NAME is the file path being saved."
   ;; ~/.local/bin and mise shims.
   (add-to-list 'tramp-remote-path 'tramp-own-remote-path)
 
-  ;; Run async remote processes directly over the ControlMaster socket.
+  ;; Run async remote processes directly over the ControlMaster socket, and
+  ;; keep remote VC using the remote host's `git' instead of a macOS path.
   (connection-local-set-profile-variables
    'pet/tramp-ssh-profile
-   '((tramp-direct-async-process . t)))
+   '((tramp-direct-async-process . t)
+     (vc-git-program . "git")))
   (connection-local-set-profiles
    '(:application tramp :protocol "ssh")
    'pet/tramp-ssh-profile)

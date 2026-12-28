@@ -11,6 +11,17 @@
 (declare-function modus-themes-get-color-value "modus-themes")
 (declare-function modus-themes-known-p "modus-themes")
 
+;; Bypass Apple's `/usr/bin/git' xcrun shim (~2x slower per git process call).
+(defconst pet/local-git-executable
+  (or (and (eq system-type 'darwin)
+           (seq-find #'file-executable-p
+                     '("/opt/homebrew/bin/git"
+                       "/usr/local/bin/git"
+                       "/Library/Developer/CommandLineTools/usr/bin/git"
+                       "/Applications/Xcode.app/Contents/Developer/usr/bin/git")))
+      "git")
+  "Local Git executable path, bypassing macOS's `/usr/bin/git' xcrun shim.")
+
 (use-package vc
   :ensure nil
   :defer t
@@ -18,7 +29,8 @@
   ;; Only Git is used; skipping other VC backends removes probe overhead on
   ;; every file open, locally and over TRAMP.
   (setq vc-handled-backends '(Git)
-        vc-follow-symlinks t)
+        vc-follow-symlinks t
+        vc-git-program pet/local-git-executable)
   :custom
   (vc-dir-auto-hide-up-to-date 'revert)
   (vc-allow-rewriting-published-history t))
@@ -29,13 +41,15 @@
     "Wrap Git commit bodies at 72 columns."
     (setq-local fill-column 72))
   :custom
+  (magit-git-executable pet/local-git-executable)
   (git-commit-summary-max-length 72)
   :bind ("C-c g" . magit-status)
   :hook (git-commit-mode . pet/git-commit-fill-column))
 
-;; GitHub and GitLab integration (Magit binds `'' and `N' to `forge-dispatch').
+;; GitHub and GitLab integration.  Forge's autoloads bind `'' and `N' in
+;; `magit-mode-map', so defer loading Forge and SQLite until actually invoked.
 (use-package forge
-  :after magit)
+  :defer t)
 
 (use-package git-link
   :defer t)
