@@ -111,13 +111,6 @@
 (use-package fish-mode
   :mode "\\.fish\\'")
 
-;; Odin
-(use-package odin-ts-mode
-  :vc (:url "https://github.com/Sampie159/odin-ts-mode.git"
-       :rev :newest)
-  :mode ("\\.odin\\'" . odin-ts-mode)
-  :hook (odin-ts-mode . subword-mode))
-
 ;; YAML (built-in tree-sitter mode)
 (use-feature yaml-ts-mode
   :mode "\\.ya?ml\\'")

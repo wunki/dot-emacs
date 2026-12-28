@@ -37,6 +37,7 @@
 (require 'pet-lisp)
 (require 'pet-language-server)
 (require 'pet-languages)
+(require 'pet-odin)
 (require 'pet-ai)
 
 (provide 'init)

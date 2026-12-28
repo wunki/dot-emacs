@@ -25,7 +25,8 @@ The first start refreshes the package archives and installs missing packages.
 - =pet-session.el=: state preserved between daemon client frames
 - =pet-looks.el=: fonts, themes, and frame appearance
 - =pet-navigation.el= and =pet-editing.el=: movement and editing behavior
-- =pet-languages.el=, =pet-language-server.el=, and =pet-lisp.el=: development tools
+- =pet-languages.el=, =pet-language-server.el=, =pet-lisp.el=, and =pet-odin.el=:
+  development tools
 - =pet-lib.el=: only small helpers shared by multiple modules
 
 Keep feature-specific functions with their feature rather than collecting them
