@@ -47,10 +47,13 @@
   :ensure nil
   :defer t
   :preface
-  (defun pet/common-lisp-indent-setup ()
-    "Use Common Lisp indentation rules in `lisp-mode' buffers only."
-    (setq-local lisp-indent-function #'common-lisp-indent-function))
-  :hook (lisp-mode . pet/common-lisp-indent-setup)
+  (defun pet/common-lisp-setup ()
+    "Configure Common Lisp indentation and disable empty Flymake in `lisp-mode'."
+    (setq-local lisp-indent-function #'common-lisp-indent-function)
+    ;; Common Lisp has no Flymake backend; SLY reports live SBCL compiler
+    ;; notes via `M-n'/`M-p' without a misleading empty Flymake counter.
+    (flymake-mode -1))
+  :hook (lisp-mode . pet/common-lisp-setup)
   :config
   (put 'defsystem 'common-lisp-indent-function 1))
 
@@ -89,9 +92,10 @@
   :init
   ;; `sly-fancy' already includes `sly-mrepl', `sly-indentation',
   ;; `sly-trace-dialog', and `sly-stickers'.
-  (setq sly-contribs '(sly-fancy sly-profiler sly-asdf))
+  (setq sly-contribs '(sly-fancy sly-profiler sly-asdf sly-macrostep))
   :custom
   (inferior-lisp-program "sbcl")
+  (sly-kill-without-query-p t)
   ;; Remap `sly-mrepl' in `sly-mode-map' so `C-c C-z' survives `sly-mrepl'
   ;; loading and toggles back from the REPL; also bind `C-c C-z' in
   ;; `sly-editing-mode-map' so it works before the first connection.
@@ -118,13 +122,20 @@
   (sly-mrepl-history-file-name
    (no-littering-expand-var-file-name "sly/mrepl-history"))
   (sly-mrepl-prevent-duplicate-history 'move)
-  :hook (sly-mrepl-mode . electric-pair-mode))
+  ;; Use the buffer-local variant so `electric-pair-mode' never leaks
+  ;; globally into `paredit-mode' buffers.
+  :hook (sly-mrepl-mode . electric-pair-local-mode))
 
 (use-package sly-asdf
   :after sly
   :commands (sly-asdf-load-system
              sly-asdf-test-system
              sly-asdf-reload-system))
+
+;; Inline incremental macro expansion (`C-c M-e') in Common Lisp buffers.
+(use-package sly-macrostep
+  :after sly
+  :defer t)
 
 (provide 'pet-lisp)
 ;;; pet-lisp.el ends here

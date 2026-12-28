@@ -134,6 +134,7 @@ code or deletes unused imports on idle pauses."
 
 (use-package rainbow-delimiters
   :hook ((lisp-mode . rainbow-delimiters-mode)
+         (sly-mrepl-mode . rainbow-delimiters-mode)
          (emacs-lisp-mode . rainbow-delimiters-mode)
          (clojure-ts-mode . rainbow-delimiters-mode)
          (cider-repl-mode . rainbow-delimiters-mode)))

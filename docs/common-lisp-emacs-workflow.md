@@ -48,18 +48,22 @@ alignment, and loads `sly-indentation` with SLY:
   :ensure nil
   :defer t
   :preface
-  (defun pet/common-lisp-indent-setup ()
-    "Use Common Lisp indentation rules in `lisp-mode' buffers only."
-    (setq-local lisp-indent-function #'common-lisp-indent-function))
-  :hook (lisp-mode . pet/common-lisp-indent-setup)
+  (defun pet/common-lisp-setup ()
+    "Configure Common Lisp indentation and disable empty Flymake in `lisp-mode'."
+    (setq-local lisp-indent-function #'common-lisp-indent-function)
+    ;; Common Lisp has no Flymake backend; SLY reports live SBCL compiler
+    ;; notes via `M-n'/`M-p' without a misleading empty Flymake counter.
+    (flymake-mode -1))
+  :hook (lisp-mode . pet/common-lisp-setup)
   :config
   (put 'defsystem 'common-lisp-indent-function 1))
 ```
 
 In `lisp/pet-editing.el`, `paredit-mode` hooks into `lisp-mode` for structural
 editing (with `M-s` and `M-?` unbound so Consult search and `xref` work inside
-Lisp buffers). The SLY REPL (`sly-mrepl-mode`) uses `electric-pair-mode`
-instead of `paredit-mode`, so `RET` submits forms cleanly.
+Lisp buffers). The SLY REPL (`sly-mrepl-mode`) uses `electric-pair-local-mode`
+(so it never leaks into `paredit-mode` buffers) and `rainbow-delimiters-mode`,
+leaving `RET` free to submit forms cleanly.
 
 # SLY Editing Mode
 
@@ -79,7 +83,8 @@ M-.       jump to definition
 M-,       jump back
 C-c C-d d describe symbol
 C-c C-d h open HyperSpec documentation (rendered in EWW)
-C-c C-m   macroexpand one step
+C-c M-e   inline incremental macro expansion (sly-macrostep: e/c/q)
+C-c C-m   macroexpand one step into a separate buffer
 C-c M-m   macroexpand fully
 M-n       next compiler note
 M-p       previous compiler note

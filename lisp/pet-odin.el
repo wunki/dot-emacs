@@ -8,6 +8,7 @@
 ;;
 ;;; Code:
 
+(require 'treesit)
 (require 'use-package)
 
 (defvar compilation-error-regexp-alist)
@@ -19,12 +20,43 @@
 
 ;;; Buffer setup
 
+(defun pet/odin--defun-name (node)
+  "Return the declaration name for Odin tree-sitter NODE."
+  (when-let* ((ident (and node
+                          (member (treesit-node-type node)
+                                  '("procedure_declaration"
+                                    "overloaded_procedure_declaration"
+                                    "struct_declaration"
+                                    "enum_declaration"
+                                    "union_declaration"
+                                    "bit_field_declaration"
+                                    "const_declaration"))
+                          (treesit-search-subtree node "\\`identifier\\'" nil nil 1))))
+    (treesit-node-text ident t)))
+
 (defun pet/odin-setup ()
   "Configure buffer-local defaults for Odin source files."
   ;; odinfmt indents with tabs; matching it keeps new lines from changing on save.
   (setq-local indent-tabs-mode t)
   ;; Re-indent the line when a closing delimiter is typed.
   (setq-local electric-indent-chars (append "})]" electric-indent-chars))
+  ;; Supply declaration names for Imenu/which-function (`odin-ts-mode' leaves
+  ;; `treesit-defun-name-function' nil, producing "Anonymous" entries) and
+  ;; keep `list'/`sentence' inside the `odin' `treesit-thing-settings' entry.
+  (setq-local treesit-defun-name-function #'pet/odin--defun-name
+              treesit-thing-settings
+              `((odin
+                 (defun ,(rx "declaration"))
+                 (sexp (not (or (and named
+                                     ,(rx bos (or "comment" "block_comment"
+                                                  "block" "tagged_block"
+                                                  "foreign_block")))
+                                (and anonymous
+                                     ,(rx (or "{" "}" "[" "]" "(" ")" ","))))))
+                 (list ,(rx bos (or "parameters" "default_parameter"
+                                    "polymorphic_parameters")
+                            eos))
+                 (sentence ,(rx (or "statement" "clause"))))))
   ;; An absolute path works from both `compile' and `project-compile'.
   (setq-local compile-command
               (format "odin check %s -no-entry-point"
@@ -67,19 +99,58 @@ Runs from the project root so programs can resolve relative assets."
                         `("odin" ,command ,(file-local-name package) ,@flags)
                         " "))))
 
+(defun pet/odin-check ()
+  "Type-check the Odin package in the current directory."
+  (interactive)
+  (pet/odin--compile "check"
+                     (directory-file-name (expand-file-name default-directory))
+                     "-no-entry-point"))
+
 (defun pet/odin-run ()
   "Build and run the Odin program that the current file belongs to."
   (interactive)
   (pet/odin--compile "run" (pet/odin--program-package)))
 
-(defun pet/odin-test ()
-  "Run tests for the Odin package in the current directory."
-  (interactive)
-  (pet/odin--compile "test"
-                     (directory-file-name (expand-file-name default-directory))
-                     ;; Emit clickable failure locations without terminal UI.
-                     "-define:ODIN_TEST_GO_TO_ERROR=true"
-                     "-define:ODIN_TEST_FANCY=false"))
+(defun pet/odin--test-at-point ()
+  "Return `package.proc' for the `@(test)' procedure at point, or nil."
+  (when-let* ((_ (treesit-parser-list nil 'odin))
+              (fn (treesit-parent-until
+                   (treesit-node-at (point))
+                   (lambda (n) (equal (treesit-node-type n) "procedure_declaration"))
+                   t))
+              (_ (seq-some
+                  (lambda (child)
+                    (and (equal (treesit-node-type child) "attributes")
+                         (seq-some
+                          (lambda (attr)
+                            (when-let* ((id (treesit-search-subtree
+                                             attr "\\`identifier\\'" nil nil 1)))
+                              (equal (treesit-node-text id t) "test")))
+                          (treesit-node-children child t))))
+                  (treesit-node-children fn t)))
+              (name (pet/odin--defun-name fn))
+              (pkg-node (treesit-search-subtree
+                         (treesit-buffer-root-node 'odin)
+                         "\\`package_declaration\\'" nil nil 1))
+              (pkg-id (treesit-search-subtree pkg-node "\\`identifier\\'" nil nil 1)))
+    (format "%s.%s" (treesit-node-text pkg-id t) name)))
+
+(defun pet/odin-test (&optional single)
+  "Run tests for the Odin package in the current directory.
+With prefix argument SINGLE, run only the `@(test)' procedure at point."
+  (interactive "P")
+  (let ((extra-flags
+         (when single
+           (let ((test-name (pet/odin--test-at-point)))
+             (unless test-name
+               (user-error "Point is not inside an `@(test)' procedure"))
+             (list (concat "-define:ODIN_TEST_NAMES=" test-name))))))
+    (apply #'pet/odin--compile "test"
+           (directory-file-name (expand-file-name default-directory))
+           ;; Emit clickable failure locations without terminal UI.
+           "-define:ODIN_TEST_GO_TO_ERROR=true"
+           "-define:ODIN_TEST_FANCY=false"
+           extra-flags)))
 
 ;; Odin reports "path/file.odin(line:column) Error: ...", including panics and
 ;; failed tests.  Register it once `compile' loads.
@@ -100,6 +171,7 @@ Runs from the project root so programs can resolve relative assets."
          (odin-ts-mode . subword-mode)
          (odin-ts-mode . eglot-ensure))
   :bind (:map odin-ts-mode-map
+              ("C-c C-c" . pet/odin-check)
               ("C-c C-r" . pet/odin-run)
               ("C-c C-t" . pet/odin-test)))
 
