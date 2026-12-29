@@ -84,6 +84,9 @@
   :ensure nil
   :defer t
   :custom
+  ;; Skip Org's default legacy link modules (ol-gnus, ol-eww, ol-docview, etc.)
+  ;; so opening the first Org buffer does not pull in Gnus and friends.
+  (org-modules nil)
   ;; Align headings, prose, and code blocks on one clean editorial left margin.
   (org-startup-indented nil)
   (org-hide-emphasis-markers t)
