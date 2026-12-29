@@ -213,10 +213,13 @@ With prefix argument SINGLE, run only the `@(test)' procedure at point."
                " ")))
 
 (defun pet/odin--lldb-init-commands ()
-  "Return LLDB commands that load Odin's value formatters."
-  (vector (format "command script import %S"
-                  (expand-file-name "base/runtime/odin_debugger.py"
-                                    (car (process-lines "odin" "root"))))))
+  "Return LLDB commands that load Odin's value formatters when present."
+  ;; Older Intel macOS Odin builds (such as dev-2026-09) omit `odin_debugger.py'.
+  (if-let* ((root (car (process-lines "odin" "root")))
+            (script (expand-file-name "base/runtime/odin_debugger.py" root))
+            ((file-exists-p script)))
+      (vector (format "command script import %S" script))
+    []))
 
 (with-eval-after-load 'dape
   (add-to-list

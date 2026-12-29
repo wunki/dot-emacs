@@ -168,6 +168,12 @@
   :custom
   ;; Recompute after importing PATH; Emacs caches its default earlier.
   (insert-directory-program (or (executable-find "gls") "ls"))
+  ;; macOS BSD `/bin/ls' rejects `--dired'; probe normally for GNU `ls' or Linux.
+  (dired-use-ls-dired
+   (if (and (eq system-type 'darwin)
+            (equal (executable-find insert-directory-program) "/bin/ls"))
+       nil
+     'unspecified))
   (dired-dwim-target t)
   (dired-kill-when-opening-new-dired-buffer t)
   (dired-hide-details-hide-absolute-location t))

@@ -25,10 +25,10 @@
 
 ;;; Tree-sitter
 
-;; Built-in modes ship their own grammar sources; declare third-party grammars.
+;; Built-in modes and `clojure-ts-mode' ship their own grammar sources;
+;; declare only third-party modes that do not.
 (setq treesit-language-source-alist
-      '((clojure "https://github.com/sogaiu/tree-sitter-clojure")
-        (odin "https://github.com/tree-sitter-grammars/tree-sitter-odin")))
+      '((odin "https://github.com/tree-sitter-grammars/tree-sitter-odin")))
 
 ;; Install missing grammars on demand and prefer built-in `*-ts-mode' variants.
 (setopt treesit-auto-install-grammar 'always
