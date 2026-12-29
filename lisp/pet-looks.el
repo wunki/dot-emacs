@@ -7,6 +7,8 @@
 ;;
 ;;; Code:
 
+(require 'package)
+(require 'package-vc)
 (require 'use-package)
 
 (defvar pet/default-theme 'cendre
@@ -15,15 +17,18 @@
 (defvar pet/fallback-theme 'modus-vivendi-tinted
   "Built-in theme used if `pet/default-theme' is unavailable.")
 
-(defvar pet/cendre-directory (expand-file-name "~/Code/tools/cendre-emacs")
+(defvar pet/cendre-directory (expand-file-name "~/Code/cendre-emacs")
   "Local checkout directory for `cendre-themes'.")
+
+(defvar pet/cendre-repository "https://github.com/wunki/cendre-themes.git"
+  "Fallback Git repository for `cendre-themes' when no local checkout exists.")
 
 (defvar pet/org-typography-font-family "iA Writer Quattro S"
   "Font family for Org document titles and headings.")
 
 ;;; Fonts (Fontaine)
 
-;; Apply Fontaine once on the first graphical frame.  A daemon starts without
+;; Apply Fontaine once on the first graphical frame. A daemon starts without
 ;; one, while a direct terminal session should never load Fontaine at all.
 (defun pet/setup-fontaine-for-frame (frame)
   "Apply the saved Fontaine preset once when graphical FRAME appears."
@@ -128,10 +133,28 @@
    '((bg-region bg-lavender)
      (fg-region unspecified))))
 
-(if (and (file-directory-p pet/cendre-directory)
-         (progn
-           (add-to-list 'load-path pet/cendre-directory)
-           (require 'cendre-themes nil t)))
+(defun pet/load-cendre-themes ()
+  "Load `cendre-themes' from `pet/cendre-directory' if present, else GitHub.
+Return non-nil when `cendre-themes' is available."
+  (if (file-directory-p pet/cendre-directory)
+      (progn
+        ;; Prepend the local checkout so it shadows any installed copy in `elpa/'.
+        (setq load-path
+              (cons pet/cendre-directory
+                    (delete pet/cendre-directory load-path)))
+        (let ((theme-dir (file-name-as-directory pet/cendre-directory)))
+          (setq custom-theme-load-path
+                (cons theme-dir (delete theme-dir custom-theme-load-path))))
+        (require 'cendre-themes nil t))
+    (unless (package-installed-p 'cendre-themes)
+      (condition-case err
+          (package-vc-install pet/cendre-repository nil 'Git 'cendre-themes)
+        (error
+         (message "Could not install `cendre-themes' from %s: %s"
+                  pet/cendre-repository (error-message-string err)))))
+    (require 'cendre-themes nil t)))
+
+(if (pet/load-cendre-themes)
     (load-theme pet/default-theme :no-confirm)
   (load-theme pet/fallback-theme :no-confirm))
 

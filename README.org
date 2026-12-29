@@ -15,8 +15,9 @@ Clone the repository and symlink it to =~/.config/emacs=:
 #+end_src
 
 On first launch, =init.el= refreshes package archives and installs missing
-packages into =elpa/=. If =~/Code/tools/cendre-emacs= exists locally, Emacs
-loads the =cendre= theme; otherwise it falls back to Emacs's built-in
+packages into =elpa/=. If =~/Code/cendre-emacs= exists locally, Emacs loads
+=cendre-themes= from that checkout; otherwise it installs =cendre-themes= from
+GitHub (=wunki/cendre-themes=), or falls back to Emacs's built-in
 =modus-vivendi-tinted=.
 
 ** Configuration map
