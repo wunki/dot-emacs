@@ -40,8 +40,8 @@ pre-frame GUI chrome. =init.el= loads =etc/custom.el=, initializes
 - =pet-terminal.el=: =ghostel=, tmux clipboard, =kkp=, mouse support, daemon
   terminal layout restore, and SSH TRAMP
 - =pet-git.el=: VC (=Git= only), =magit=, =forge=, =diff-hl=, and Git helpers
-- =pet-notes.el=: Org mode, Denote, =consult-denote=, =olivetti=, and
-  per-project =NOTES.org= helpers
+- =pet-notes.el=: Org mode, =org-modern=, Denote, =consult-denote=, =olivetti=,
+  and per-project =NOTES.org= helpers
 - =pet-languages.el=: Tree-sitter, Eglot LSP (with explicit format-on-save
   and =C-c s= LSP bindings), =dape=, =flymake=, =eldoc=, Emacs Lisp, Go,
   Clojure (=clojure-ts-mode= + CIDER), Fish, SQL, and =gptel=

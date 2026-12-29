@@ -8,6 +8,8 @@
 
 (require 'use-package)
 
+(defvar org-hide-emphasis-markers)
+(defvar org-modern-mode)
 (defvar project-prefix-map)
 (declare-function org-end-of-subtree "org")
 (declare-function project-current "project")
@@ -81,10 +83,116 @@
 (use-package org
   :ensure nil
   :defer t
-  :hook (org-mode . visual-line-mode)
   :custom
-  (org-startup-indented t)
-  (org-pretty-entities t))
+  ;; Align headings, prose, and code blocks on one clean editorial left margin.
+  (org-startup-indented nil)
+  (org-hide-emphasis-markers t)
+  (org-pretty-entities t)
+  (org-ellipsis " ▾")
+  ;; Prevent tags from drifting into misaligned columns under proportional fonts.
+  (org-auto-align-tags nil)
+  (org-tags-column 0)
+  (org-special-ctrl-a/e t)
+  (org-insert-heading-respect-content t)
+  (org-fontify-whole-heading-line t)
+  (org-fontify-quote-and-verse-blocks t)
+  (org-src-fontify-natively t)
+  (org-src-tab-acts-natively t))
+
+(defconst pet/org-code-padding '(space :relative-width 0.55)
+  "Horizontal inner padding replacing hidden Org verbatim and code markers.")
+
+(defun pet/org-pad-inline-code (limit)
+  "Replace hidden `=' and `~' emphasis markers with padded pills up to LIMIT."
+  (when org-hide-emphasis-markers
+    (let ((pos (point)))
+      (while (< pos limit)
+        (unless (get-text-property pos 'org-emphasis)
+          (setq pos (next-single-property-change pos 'org-emphasis nil limit)))
+        (when (< pos limit)
+          (let* ((end (next-single-property-change pos 'org-emphasis nil limit))
+                 (close-pos (1- end))
+                 (open-char (char-after pos))
+                 (inner-face (and (> (- end pos) 2)
+                                  (get-text-property (1+ pos) 'face))))
+            (when (and inner-face
+                       (memq open-char '(?= ?~))
+                       (eq (char-after close-pos) open-char)
+                       (eq (get-text-property pos 'invisible) t)
+                       (eq (get-text-property close-pos 'invisible) t)
+                       (memq (if (eq open-char ?=) 'org-verbatim 'org-code)
+                             (ensure-list inner-face)))
+              (let ((props `(invisible nil display ,pet/org-code-padding
+                             face ,inner-face)))
+                (add-text-properties pos (1+ pos) props)
+                (add-text-properties close-pos end props)))
+            (setq pos end))))))
+  nil)
+
+(defun pet/org-pad-src-blocks (limit)
+  "Balance top and bottom padding of Org source blocks up to LIMIT."
+  (let ((case-fold-search t))
+    (while (re-search-forward
+            "^[ \t]*#\\+\\(?:begin\\|end\\)_src\\b.*\\(\n\\)?" limit t)
+      (let* ((beg (match-beginning 0))
+             (end (match-end 0))
+             (nl-beg (match-beginning 1))
+             (nl-end (match-end 1))
+             (faces (ensure-list (get-text-property beg 'face))))
+        (cond
+         ((and (memq 'org-block-begin-line faces) nl-beg)
+          ;; Add breathing room above the language label matching left padding.
+          (put-text-property nl-beg nl-end 'line-height '(nil . 1.26)))
+         ((memq 'org-block-end-line faces)
+          ;; Shrink the hidden closing line into a compact bottom pad matching top.
+          (unless (member '(:height 0.55) faces)
+            (add-face-text-property beg end '(:height 0.55)))
+          (when nl-beg
+            (put-text-property nl-beg nl-end
+                               'line-height '((nil . 1.0) (nil . 1.0)))))))))
+  nil)
+
+(defconst pet/org-padding-font-lock-keywords
+  '((pet/org-pad-inline-code)
+    (pet/org-pad-src-blocks))
+  "Font-lock keywords adding clean padding to Org inline code and src blocks.")
+
+(defun pet/org-modern-padding-setup ()
+  "Attach or remove Org visual padding keywords alongside `org-modern-mode'."
+  (if org-modern-mode
+      (progn
+        (make-local-variable 'font-lock-extra-managed-props)
+        (add-to-list 'font-lock-extra-managed-props 'line-height)
+        (font-lock-add-keywords nil pet/org-padding-font-lock-keywords 'append))
+    (font-lock-remove-keywords nil pet/org-padding-font-lock-keywords))
+  (font-lock-flush))
+
+(use-package org-modern
+  :hook ((org-mode . org-modern-mode)
+         (org-modern-mode . pet/org-modern-padding-setup)
+         (org-agenda-finalize . org-modern-agenda))
+  :custom
+  (org-modern-star 'fold)
+  (org-modern-fold-stars '(("▸" . "▾")))
+  (org-modern-hide-stars 'leading)
+  (org-modern-list '((?- . "•") (?+ . "◦") (?* . "–")))
+  ;; Rely on Cendre's recessed block background instead of a fringe line so
+  ;; centered Olivetti margins stay clean.
+  (org-modern-block-fringe nil)
+  ;; Show only the language name (aligned with code) and drop the trailing `src'.
+  (org-modern-block-name '(("src" " " "") (t . t)))
+  (org-modern-keyword t)
+  (org-modern-horizontal-rule t)
+  :custom-face
+  ;; Keep tags and dates in crisp normal-width monospace.
+  (org-modern-label ((t (:inherit fixed-pitch :height 0.88 :width normal :weight regular :underline nil))))
+  :config
+  ;; `Helvetica Neue' lacks `▸'/`▾', so without an explicit symbol family macOS
+  ;; falls back to a wide CJK/symbol glyph that leaves a large gap before the
+  ;; heading text.
+  (set-face-attribute 'org-modern-symbol nil
+                      :family (if (eq system-type 'darwin) "Menlo" "DejaVu Sans")
+                      :height 0.72))
 
 (use-package denote
   :custom
@@ -120,7 +228,9 @@
 
 (use-package olivetti
   :custom
-  (olivetti-body-width 0.6)
+  ;; Target ~66-73 characters of Charter across Fontaine presets (Bringhurst /
+  ;; iA Writer reading measure); integer width scales automatically with font size.
+  (olivetti-body-width 70)
   :bind ("<f9>" . olivetti-mode))
 
 (provide 'pet-notes)

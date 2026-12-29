@@ -11,6 +11,10 @@
 (require 'package-vc)
 (require 'use-package)
 
+(defvar cendre-themes-palette-overrides)
+(declare-function olivetti-mode "olivetti")
+(declare-function olivetti-set-window "olivetti")
+
 (defvar pet/default-theme 'cendre
   "Theme loaded at startup when Cendre is available.")
 
@@ -23,8 +27,8 @@
 (defvar pet/cendre-repository "https://github.com/wunki/cendre-themes.git"
   "Fallback Git repository for `cendre-themes' when no local checkout exists.")
 
-(defvar pet/org-typography-font-family "iA Writer Quattro S"
-  "Font family for Org document titles and headings.")
+(defvar pet/heading-font-family "Helvetica Neue"
+  "Sans-serif font family for prose document titles and headings.")
 
 ;;; Fonts (Fontaine)
 
@@ -71,13 +75,17 @@
                    :default-family "Maple Mono Normal"
                    :default-weight regular
                    :default-height 110
-                   :fixed-pitch-family nil
+                   ;; Use `iA Writer Mono S' for `fixed-pitch' (clean 1.30x
+                   ;; line box, unlike Comic Code's 1.67x) at 1.0x for
+                   ;; non-prose buffers; `pet/prose-mode-setup' scales it down
+                   ;; to 0.80x relative to 1.35x Charter inside prose buffers.
+                   :fixed-pitch-family "iA Writer Mono S"
                    :fixed-pitch-weight nil
                    :fixed-pitch-height 1.0
                    :fixed-pitch-serif-family nil
-                   :variable-pitch-family "iA Writer Duo S"
+                   :variable-pitch-family "Charter"
                    :variable-pitch-weight nil
-                   :variable-pitch-height 1.0
+                   :variable-pitch-height 1.35
                    :bold-family nil
                    :bold-weight medium
                    :italic-family nil
@@ -87,10 +95,30 @@
       (add-hook 'after-make-frame-functions #'pet/setup-fontaine-for-frame)
     (pet/setup-fontaine-for-frame (selected-frame))))
 
-;; Use proportional typography only in prose modes, leaving YAML, TOML,
-;; markup, and Git commit buffers monospace.
-(add-hook 'org-mode-hook #'variable-pitch-mode)
-(add-hook 'markdown-ts-mode-hook #'variable-pitch-mode)
+(defun pet/prose-mode-setup ()
+  "Enable editorial reading typography in prose buffers."
+  (variable-pitch-mode 1)
+  (visual-line-mode 1)
+  ;; Align wrapped list items and blockquotes under their text, like iA Writer.
+  (visual-wrap-prefix-mode 1)
+  (olivetti-mode 1)
+  ;; Asymmetric relative leading (~1.62x) compensates for Charter's deeper
+  ;; ascent above caps than descent below baseline, centers inline code inside
+  ;; each row, and scales automatically when font size changes.
+  (setq-local line-spacing '(0.06 . 0.23))
+  ;; `variable-pitch-mode' remaps `default' to `variable-pitch' (1.35x), so
+  ;; relative `:height' values in prose buffers multiply from 1.35x.  Scale
+  ;; `fixed-pitch' to 0.80x (~11.9pt, 86% of Charter's x-height) so inline
+  ;; code and fenced blocks sit quietly inside prose.
+  (face-remap-add-relative 'fixed-pitch :height 0.80)
+  ;; Fontaine sets global `bold' to `medium' for monospace code, while Charter
+  ;; ships a true Bold weight and no Medium cut.
+  (face-remap-add-relative 'bold :weight 'bold))
+
+;; Use book-serif typography and a centered column only in prose modes, leaving
+;; code, YAML, TOML, and Git commit buffers monospace.
+(add-hook 'org-mode-hook #'pet/prose-mode-setup)
+(add-hook 'markdown-ts-mode-hook #'pet/prose-mode-setup)
 
 ;;; Themes
 
@@ -98,26 +126,65 @@
   "Disable active themes before a new theme is loaded."
   (mapc #'disable-theme custom-enabled-themes))
 
-(defun pet/apply-org-typography (theme &rest _)
-  "Apply shared Org title and heading typography after THEME is enabled."
-  (when (memq theme '(cendre cendre-medium cendre-soft))
-    (custom-theme-set-faces
-     theme
-     `(org-document-title
-       ((t (:family ,pet/org-typography-font-family
-            :height 1.35 :weight regular))) t)
-     `(outline-1
-       ((t (:family ,pet/org-typography-font-family
-            :height 1.25 :weight medium))) t)
-     `(outline-2
-       ((t (:family ,pet/org-typography-font-family
-            :height 1.15 :weight regular))) t)
-     `(outline-3
-       ((t (:family ,pet/org-typography-font-family
-            :height 1.08 :weight regular))) t))))
+(defun pet/apply-prose-face-tweaks ()
+  "Refine Org and Markdown prose faces after a theme or mode loads."
+  (dolist (face '(org-quote org-verse))
+    (when (facep face)
+      (set-face-attribute face nil
+                          :inherit '(variable-pitch italic)
+                          :background 'unspecified)))
+  (dolist (face '(org-meta-line org-document-info-keyword))
+    (when (facep face)
+      (set-face-attribute face nil :height 0.85)))
+  ;; Carve top and bottom margin out of inline code backgrounds in the page
+  ;; color so stacked pills never touch across lines, scaled from
+  ;; `frame-char-height' so proportions hold when font size changes.
+  (let* ((bg (face-background 'default nil t))
+         (box (when (and (stringp bg) (not (string-prefix-p "unspecified" bg)))
+                (let ((char-h (frame-char-height)))
+                  `(:line-width (,(max 1 (round (* char-h 0.06)))
+                                 . ,(- (max 2 (round (* char-h 0.16)))))
+                    :color ,bg)))))
+    (dolist (face '(org-code org-verbatim markdown-ts-code-span))
+      (when (facep face)
+        (let ((fbg (face-background face nil t)))
+          (set-face-attribute
+           face nil :box (and box (stringp fbg)
+                              (not (string-prefix-p "unspecified" fbg))
+                              box)))))))
+
+(defun pet/refresh-prose-scale (&rest _)
+  "Re-sync prose inline-code boxes and Olivetti widths after font scaling."
+  (when (display-graphic-p)
+    (pet/apply-prose-face-tweaks)
+    (when (fboundp 'olivetti-set-window)
+      (dolist (win (window-list nil 'no-minibuf))
+        (when (buffer-local-value 'olivetti-mode (window-buffer win))
+          (olivetti-set-window win))))))
+
+(defun pet/apply-prose-typography (theme &rest _)
+  "Apply sans-serif heading family and prose face tweaks after THEME loads."
+  (when (or (memq theme '(cendre cendre-medium cendre-soft))
+            (string-prefix-p "modus-" (symbol-name theme)))
+    (dolist (face '(modus-themes-heading-0
+                    modus-themes-heading-1
+                    modus-themes-heading-2
+                    modus-themes-heading-3
+                    modus-themes-heading-4))
+      (when (facep face)
+        (set-face-attribute face nil :family pet/heading-font-family))))
+  (pet/apply-prose-face-tweaks))
 
 (advice-add 'load-theme :before #'pet/disable-enabled-themes)
-(add-hook 'enable-theme-functions #'pet/apply-org-typography)
+(advice-add 'global-text-scale-adjust :after #'pet/refresh-prose-scale)
+(add-hook 'enable-theme-functions #'pet/apply-prose-typography)
+;; Also re-syncs prose face boxes on a daemon's first graphical frame, since
+;; `pet/setup-fontaine-for-frame' applies the Fontaine preset there.
+(add-hook 'fontaine-set-preset-hook #'pet/refresh-prose-scale)
+(with-eval-after-load 'org-faces
+  (pet/apply-prose-face-tweaks))
+(with-eval-after-load 'markdown-ts-mode
+  (pet/apply-prose-face-tweaks))
 
 ;; Keep ELPA `modus-themes' installed because `cendre-themes' builds on it,
 ;; and configure it as the built-in fallback theme family.
@@ -129,9 +196,36 @@
   (modus-themes-italic-constructs t)
   (modus-themes-variable-pitch-ui nil)
   (modus-themes-mixed-fonts t)
+  ;; Restrained heading scale relative to `variable-pitch' Charter (since
+  ;; `variable-pitch-mode' multiplies float heights by 1.35x).  Leaves Magit,
+  ;; Dired, and minibuffer section headers at default monospace via `t'.
+  (modus-themes-headings
+   '((0 . (bold 1.7))
+     (1 . (bold 1.45))
+     (2 . (medium 1.22))
+     (3 . (medium 1.08))
+     (4 . (medium 1.0))
+     (agenda-structure . (medium 1.3))
+     (agenda-date . (medium 1.12))
+     (t . t)))
   (modus-themes-common-palette-overrides
    '((bg-region bg-lavender)
      (fg-region unspecified))))
+
+;; Editorial prose palette overrides for Cendre: bright parchment titles/H1s,
+;; warm wood-fire subheadings, terracotta links, and recessed code surfaces.
+(setq cendre-themes-palette-overrides
+      '((fg-heading-0 cendre-fg)
+        (fg-heading-1 cendre-fg)
+        (fg-heading-2 cendre-ember)
+        (fg-heading-3 cendre-brass)
+        (bg-prose-block-contents cendre-bg1)
+        (bg-prose-block-delimiter cendre-bg1)
+        (fg-prose-block-delimiter cendre-comment)
+        (bg-prose-code cendre-bg1)
+        (bg-prose-verbatim cendre-bg1)
+        (fg-link cendre-cinder)
+        (underline-link cendre-cinder)))
 
 (defun pet/load-cendre-themes ()
   "Load `cendre-themes' from `pet/cendre-directory' if present, else GitHub.
