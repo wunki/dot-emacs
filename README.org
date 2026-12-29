@@ -1,7 +1,6 @@
 * .emacs
 
-An opinionated GNU Emacs 31 configuration built around built-in =package.el=
-and =use-package=. It aims for two things:
+An opinionated GNU Emacs 31 configuration built around built-in =package.el= and =use-package=. It aims for two things:
 
 - Minimal: low distraction, built-in features first, small dependency footprint.
 - Readable: clear domain modules that a human can open and understand in one pass.
@@ -14,54 +13,30 @@ Clone the repository and symlink it to =~/.config/emacs=:
   ln -fns <repository> ~/.config/emacs
 #+end_src
 
-On first launch, =init.el= refreshes package archives and installs missing
-packages into =elpa/=. If =~/Code/cendre-emacs= exists locally, Emacs loads
-=cendre-themes= from that checkout; otherwise it installs =cendre-themes= from
-GitHub (=wunki/cendre-themes=), or falls back to Emacs's built-in
-=modus-vivendi-tinted=.
+On first launch, =init.el= refreshes package archives and installs missing packages into =elpa/=. If =~/Code/cendre-emacs= exists locally, Emacs loads =cendre-themes= from that checkout; otherwise it installs =cendre-themes= from GitHub (=wunki/cendre-themes=), or falls back to Emacs's built-in =modus-vivendi-tinted=.
 
 ** Configuration map
 
-=early-init.el= handles startup GC tuning, =var/eln-cache/= redirection, and
-pre-frame GUI chrome. =init.el= loads =etc/custom.el=, initializes
-=package.el= and =use-package=, and requires the 10 modules under =lisp/=:
+=early-init.el= handles startup GC tuning, =var/eln-cache/= redirection, and pre-frame GUI chrome. =init.el= loads =etc/custom.el=, initializes =package.el= and =use-package=, and requires the 10 modules under =lisp/=:
 
-- =pet-core.el=: core defaults, =no-littering=, process environment (=mise=,
-  shell =PATH=), Dired, =which-key=, =helpful=, compilation colors, and global
-  keybindings
-- =pet-editing.el=: buffer editing defaults, auto-save, =saveplace=,
-  =expreg=, =goto-chg=, =vundo=, =jinx=, =paredit=, =avy=, =ace-window=,
-  =speedbar=, and =popper=
-- =pet-completion.el=: minibuffer (=vertico=, =marginalia=, =orderless=,
-  =consult=, =embark=), in-buffer completion (=corfu=, =cape=), and snippets
-  (=tempel=)
-- =pet-looks.el=: Fontaine font presets, themes, ligatures, Nerd Font icons,
-  and =doom-modeline=
-- =pet-terminal.el=: =ghostel=, tmux clipboard, =kkp=, mouse support, daemon
-  terminal layout restore, and SSH TRAMP
+- =pet-core.el=: core defaults, =no-littering=, process environment (=mise=, shell =PATH=), Dired, =which-key=, =helpful=, compilation colors, and global keybindings
+- =pet-editing.el=: buffer editing defaults, auto-save, =saveplace=, =expreg=, =goto-chg=, =vundo=, =jinx=, =paredit=, =avy=, =ace-window=, =speedbar=, and =popper=
+- =pet-completion.el=: minibuffer (=vertico=, =marginalia=, =orderless=, =consult=, =embark=), in-buffer completion (=corfu=, =cape=), and snippets (=tempel=)
+- =pet-looks.el=: Fontaine font presets, themes, ligatures, Nerd Font icons, and =doom-modeline=
+- =pet-terminal.el=: =ghostel=, tmux clipboard, =kkp=, mouse support, daemon terminal layout restore, and SSH TRAMP
 - =pet-git.el=: VC (=Git= only), =magit=, =forge=, =diff-hl=, and Git helpers
-- =pet-notes.el=: Org mode, =org-modern=, Denote, =consult-denote=, =olivetti=,
-  and per-project =NOTES.org= helpers
-- =pet-languages.el=: Tree-sitter, Eglot LSP (with explicit format-on-save
-  and =C-c s= LSP bindings), =dape=, =flymake=, =eldoc=, Emacs Lisp, Go,
-  Clojure (=clojure-ts-mode= + CIDER), Fish, SQL, and =gptel=
-- =pet-lisp.el=: Common Lisp with SLY, ASDF project detection, and =sly-asdf=
-  (see [[file:docs/common-lisp-emacs-workflow.md][Common Lisp workflow]])
-- =pet-odin.el=: Odin Tree-sitter mode, =ols= language server, run/test
-  commands, and =lldb-dap= debugging
+- =pet-notes.el=: Org mode, =org-modern=, Denote, =consult-denote=, =olivetti=, and per-project =NOTES.org= helpers
+- =pet-languages.el=: Tree-sitter, Eglot LSP (with explicit format-on-save and =C-c s= LSP bindings), =dape=, =flymake=, =eldoc=, Emacs Lisp, Go, Clojure (=clojure-ts-mode= + CIDER), Fish, SQL, and =gptel=
+- =pet-lisp.el=: Common Lisp with SLY, ASDF project detection, and =sly-asdf= (see [[file:docs/common-lisp-emacs-workflow.md][Common Lisp workflow]])
+- =pet-odin.el=: Odin Tree-sitter mode, =ols= language server, run/test commands, and =lldb-dap= debugging
 
-Keep feature-specific helpers next to the feature that owns them. Comments
-should explain a constraint or decision, not restate the line below.
+Keep feature-specific helpers next to the feature that owns them. Comments should explain a constraint or decision, not restate the line below.
 
 ** Persistent terminal workflow (Linux daemon)
 
-When running Emacs as a Linux systemd user daemon, =C-x C-c= closes only the
-current client frame while the daemon and its buffers stay open. Opening a
-fresh terminal client restores the last closed top-level terminal window layout
-while the daemon stays running.
+When running Emacs as a Linux systemd user daemon, =C-x C-c= closes only the current client frame while the daemon and its buffers stay open. Opening a fresh terminal client restores the last closed top-level terminal window layout while the daemon stays running.
 
-After editing configuration, evaluate the changed definition or module when
-possible. For a full daemon restart, save modified buffers first and run:
+After editing configuration, evaluate the changed definition or module when possible. For a full daemon restart, save modified buffers first and run:
 
 #+begin_src shell
   systemctl --user restart emacs.service
@@ -75,8 +50,7 @@ Startup failures appear in the user journal:
 
 ** Validation
 
-Validate syntax, docstrings, byte-compilation warnings, and a clean batch
-startup against this directory before restarting Emacs:
+Validate syntax, docstrings, byte-compilation warnings, and a clean batch startup against this directory before restarting Emacs:
 
 #+begin_src shell
   make check
