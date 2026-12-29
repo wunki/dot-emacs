@@ -24,6 +24,7 @@
       set-mark-command-repeat-pop t
       delete-pair-push-mark t
       isearch-lazy-count t
+      isearch-repeat-on-direction-change t
       show-paren-context-when-offscreen 'overlay
       show-paren-not-in-comments-or-strings 'on-mismatch
       undo-limit 1000000

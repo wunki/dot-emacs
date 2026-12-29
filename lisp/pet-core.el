@@ -39,6 +39,7 @@
       confirm-nonexistent-file-or-buffer nil
       use-short-answers t
       create-lockfiles nil
+      delete-by-moving-to-trash t
       view-lossage-auto-refresh t)
 
 ;; Backups (stored under `var/backup/' by `no-littering').
@@ -59,6 +60,7 @@
 
 ;; Built-in Emacs 31 ergonomics and UI/redisplay performance.
 (repeat-mode 1)
+(winner-mode 1)
 (editorconfig-mode 1)
 (pixel-scroll-precision-mode 1)
 (global-so-long-mode 1)
@@ -175,6 +177,8 @@
        nil
      'unspecified))
   (dired-dwim-target t)
+  (dired-recursive-copies 'always)
+  (dired-recursive-deletes 'top)
   (dired-kill-when-opening-new-dired-buffer t)
   (dired-hide-details-hide-absolute-location t))
 
@@ -226,12 +230,26 @@
 
 ;;; Global commands and keybindings
 
+(defun pet/keyboard-quit-dwim ()
+  "Quit intelligently: cancel region, close completions, or abort minibuffer."
+  (interactive)
+  (cond
+   ((region-active-p)
+    (keyboard-quit))
+   ((derived-mode-p 'completion-list-mode)
+    (delete-completion-window))
+   ((> (minibuffer-depth) 0)
+    (abort-recursive-edit))
+   (t
+    (keyboard-quit))))
+
 (defun pet/edit-emacs-configuration ()
   "Find and open a file in the Emacs configuration."
   (interactive)
   (let ((default-directory user-emacs-directory))
     (call-interactively #'project-find-file)))
 
+(keymap-global-set "C-g" #'pet/keyboard-quit-dwim)
 (keymap-global-set "C-x C-m" #'execute-extended-command)
 (keymap-global-set "C-c I" #'pet/edit-emacs-configuration)
 (keymap-global-set "C-c r" #'rename-visited-file)

@@ -97,6 +97,11 @@
   (org-tags-column 0)
   (org-special-ctrl-a/e t)
   (org-insert-heading-respect-content t)
+  ;; Never split a heading or list item in half on `M-RET', refuse silent edits
+  ;; inside folded subtrees, and expose deep headings to `consult-imenu'.
+  (org-M-RET-may-split-line '((default . nil)))
+  (org-fold-catch-invisible-edits 'show-and-error)
+  (org-imenu-depth 7)
   (org-fontify-whole-heading-line t)
   (org-fontify-quote-and-verse-blocks t)
   (org-src-fontify-natively t)

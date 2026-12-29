@@ -19,6 +19,13 @@
 
 ;;; Minibuffer completion and search
 
+;; Hide commands that do not apply to the current major mode in `M-x', and
+;; prevent the cursor from stepping backward into the minibuffer prompt text.
+(setq read-extended-command-predicate #'command-completion-default-include-p
+      minibuffer-prompt-properties
+      '(read-only t cursor-intangible t face minibuffer-prompt))
+(add-hook 'minibuffer-setup-hook #'cursor-intangible-mode)
+
 (use-package vertico
   :functions vertico-mode
   :custom
