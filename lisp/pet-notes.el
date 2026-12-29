@@ -160,10 +160,34 @@
                                'line-height '((nil . 1.0) (nil . 1.0)))))))))
   nil)
 
+(defun pet/org-clean-heading-dates (limit)
+  "Render timestamps inside Org headings in the heading face up to LIMIT."
+  (while (re-search-forward
+          "\\([<[]\\)\\([0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}[^]>\n]*\\)\\([]>]\\)"
+          limit t)
+    (let ((b1 (match-beginning 1)) (e1 (match-end 1))
+          (b2 (match-beginning 2)) (e2 (match-end 2))
+          (b3 (match-beginning 3)) (e3 (match-end 3)))
+      (when-let* ((open (char-after b1))
+                  (close (char-after b3))
+                  ((or (and (eq open ?<) (eq close ?>))
+                       (and (eq open ?\[) (eq close ?\]))))
+                  (heading-face
+                   (save-excursion
+                     (save-match-data
+                       (beginning-of-line)
+                       (and (looking-at "^\\*+\\( \\)")
+                            (get-text-property (match-beginning 1) 'face))))))
+        (put-text-property b1 e1 'invisible 'org-modern)
+        (put-text-property b3 e3 'invisible 'org-modern)
+        (put-text-property b2 e2 'face heading-face))))
+  nil)
+
 (defconst pet/org-padding-font-lock-keywords
   '((pet/org-pad-inline-code)
-    (pet/org-pad-src-blocks))
-  "Font-lock keywords adding clean padding to Org inline code and src blocks.")
+    (pet/org-pad-src-blocks)
+    (pet/org-clean-heading-dates))
+  "Font-lock keywords polishing Org inline code, src blocks, and date headings.")
 
 (defun pet/org-modern-padding-setup ()
   "Attach or remove Org visual padding keywords alongside `org-modern-mode'."
@@ -191,8 +215,11 @@
   (org-modern-block-name '(("src" " " "") (t . t)))
   (org-modern-keyword t)
   (org-modern-horizontal-rule t)
+  ;; Disable org-modern's gray pill timestamps (which shrink date headings below
+  ;; body text and draw an artifact border seam).
+  (org-modern-timestamp nil)
   :custom-face
-  ;; Keep tags and dates in crisp normal-width monospace.
+  ;; Keep tags and TODO labels in crisp normal-width monospace.
   (org-modern-label ((t (:inherit fixed-pitch :height 0.88 :width normal :weight regular :underline nil))))
   :config
   ;; `Helvetica Neue' lacks `▸'/`▾', so without an explicit symbol family macOS
