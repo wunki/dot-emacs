@@ -61,7 +61,7 @@
                   (space
                    :default-family "Space Mono")
                   (comic
-                   :default-family "Comic Code")
+                   :default-family "Comic Code Ligatures")
                   (martian
                    :default-family "Martian Mono"
                    :default-weight light
