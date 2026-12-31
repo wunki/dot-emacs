@@ -272,9 +272,9 @@
   ;; Keep tags and TODO labels in crisp normal-width monospace.
   (org-modern-label ((t (:inherit fixed-pitch :height 0.88 :width normal :weight regular :underline nil))))
   :config
-  ;; `Helvetica Neue' lacks `▸'/`▾', so without an explicit symbol family macOS
-  ;; falls back to a wide CJK/symbol glyph that leaves a large gap before the
-  ;; heading text.
+  ;; Heading fonts such as `Inter' lack `▸'/`▾', so without an explicit symbol
+  ;; family macOS falls back to a wide CJK/symbol glyph that leaves a large gap
+  ;; before the heading text.
   (set-face-attribute 'org-modern-symbol nil
                       :family (if (eq system-type 'darwin) "Menlo" "DejaVu Sans")
                       :height 0.72))
@@ -313,7 +313,7 @@
 
 (use-package olivetti
   :custom
-  ;; Target ~66-73 characters of Charter across Fontaine presets (Bringhurst /
+  ;; Target ~65-72 characters of Literata across Fontaine presets (Bringhurst /
   ;; iA Writer reading measure); integer width scales automatically with font size.
   (olivetti-body-width 70)
   :bind ("<f9>" . olivetti-mode))

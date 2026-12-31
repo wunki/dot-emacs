@@ -27,7 +27,7 @@
 (defvar pet/cendre-repository "https://github.com/wunki/cendre-themes.git"
   "Fallback Git repository for `cendre-themes' when no local checkout exists.")
 
-(defvar pet/heading-font-family "Helvetica Neue"
+(defvar pet/heading-font-family "Inter"
   "Sans-serif font family for prose document titles and headings.")
 
 ;;; Fonts (Fontaine)
@@ -75,15 +75,15 @@
                    :default-family "Maple Mono Normal"
                    :default-weight regular
                    :default-height 110
-                   ;; Use `iA Writer Mono S' for `fixed-pitch' (clean 1.30x
-                   ;; line box, unlike Comic Code's 1.67x) at 1.0x for
+                   ;; Use `IBM Plex Mono' for `fixed-pitch' (clean 1.30x line
+                   ;; box, matching the default `ibm' preset) at 1.0x for
                    ;; non-prose buffers; `pet/prose-mode-setup' scales it down
-                   ;; to 0.80x relative to 1.35x Charter inside prose buffers.
-                   :fixed-pitch-family "iA Writer Mono S"
+                   ;; to 0.80x relative to 1.35x Literata inside prose buffers.
+                   :fixed-pitch-family "IBM Plex Mono"
                    :fixed-pitch-weight nil
                    :fixed-pitch-height 1.0
                    :fixed-pitch-serif-family nil
-                   :variable-pitch-family "Charter"
+                   :variable-pitch-family "Literata"
                    :variable-pitch-weight nil
                    :variable-pitch-height 1.35
                    :bold-family nil
@@ -102,17 +102,17 @@
   ;; Align wrapped list items and blockquotes under their text, like iA Writer.
   (visual-wrap-prefix-mode 1)
   (olivetti-mode 1)
-  ;; Asymmetric relative leading (~1.62x) compensates for Charter's deeper
-  ;; ascent above caps than descent below baseline, centers inline code inside
-  ;; each row, and scales automatically when font size changes.
-  (setq-local line-spacing '(0.06 . 0.23))
+  ;; Literata ships a tall built-in ascent (1.49x natural line box), so add
+  ;; relative bottom leading only (~1.60x total) to balance whitespace above
+  ;; caps and below the baseline while scaling cleanly with font size.
+  (setq-local line-spacing '(0.0 . 0.10))
   ;; `variable-pitch-mode' remaps `default' to `variable-pitch' (1.35x), so
   ;; relative `:height' values in prose buffers multiply from 1.35x.  Scale
-  ;; `fixed-pitch' to 0.80x (~11.9pt, 86% of Charter's x-height) so inline
+  ;; `fixed-pitch' to 0.80x (~11.9pt, ~81% of Literata's x-height) so inline
   ;; code and fenced blocks sit quietly inside prose.
   (face-remap-add-relative 'fixed-pitch :height 0.80)
-  ;; Fontaine sets global `bold' to `medium' for monospace code, while Charter
-  ;; ships a true Bold weight and no Medium cut.
+  ;; Fontaine sets global `bold' to `medium' for monospace code; use Literata's
+  ;; true Bold cut so bold emphasis stands out cleanly on dark prose grounds.
   (face-remap-add-relative 'bold :weight 'bold))
 
 ;; Use book-serif typography and a centered column only in prose modes, leaving
@@ -213,7 +213,7 @@
   (modus-themes-italic-constructs t)
   (modus-themes-variable-pitch-ui nil)
   (modus-themes-mixed-fonts t)
-  ;; Restrained heading scale relative to `variable-pitch' Charter (since
+  ;; Restrained heading scale relative to `variable-pitch' Literata (since
   ;; `variable-pitch-mode' multiplies float heights by 1.35x).  Leaves Magit,
   ;; Dired, and minibuffer section headers at default monospace via `t'.
   (modus-themes-headings
