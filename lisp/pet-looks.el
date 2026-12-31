@@ -133,9 +133,24 @@
       (set-face-attribute face nil
                           :inherit '(variable-pitch italic)
                           :background 'unspecified)))
+  (when (facep 'org-document-title)
+    (set-face-attribute 'org-document-title nil :family pet/heading-font-family))
   (dolist (face '(org-meta-line org-document-info-keyword))
     (when (facep face)
       (set-face-attribute face nil :height 0.85)))
+  ;; Keep metadata values (`#+date:', `#+author:', etc.) in the same compact
+  ;; monospace scale as their keys instead of giant body serif.
+  (when (facep 'org-document-info)
+    (set-face-attribute 'org-document-info nil
+                        :inherit 'fixed-pitch
+                        :height 0.85))
+  (when (facep 'org-modern-tag)
+    (let ((fg (face-foreground 'org-document-info nil t))
+          (tag-bg (face-background 'org-code nil t)))
+      (when (and (stringp fg) (not (string-prefix-p "unspecified" fg)))
+        (set-face-attribute 'org-modern-tag nil :foreground fg))
+      (when (and (stringp tag-bg) (not (string-prefix-p "unspecified" tag-bg)))
+        (set-face-attribute 'org-modern-tag nil :background tag-bg))))
   ;; Carve top and bottom margin out of inline code backgrounds in the page
   ;; color so stacked pills never touch across lines, scaled from
   ;; `frame-char-height' so proportions hold when font size changes.
@@ -182,6 +197,8 @@
 ;; `pet/setup-fontaine-for-frame' applies the Fontaine preset there.
 (add-hook 'fontaine-set-preset-hook #'pet/refresh-prose-scale)
 (with-eval-after-load 'org-faces
+  (pet/apply-prose-face-tweaks))
+(with-eval-after-load 'org-modern
   (pet/apply-prose-face-tweaks))
 (with-eval-after-load 'markdown-ts-mode
   (pet/apply-prose-face-tweaks))

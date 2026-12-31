@@ -183,21 +183,71 @@
         (put-text-property b2 e2 'face heading-face))))
   nil)
 
+(defun pet/org-clean-frontmatter (limit)
+  "Polish Org frontmatter titles and Denote metadata lines up to LIMIT."
+  (let ((case-fold-search t))
+    (while (re-search-forward
+            "^[ \t]*#\\+\\([a-z]+\\):\\([ \t]*\\)\\([^\n]*\\)\\(\n\\)?" limit t)
+      (let* ((beg (match-beginning 0))
+             (key (downcase (match-string 1)))
+             (key-beg (match-beginning 1))
+             (sp-beg (match-beginning 2))
+             (sp-end (match-end 2))
+             (val-beg (match-beginning 3))
+             (val-end (match-end 3))
+             (nl-beg (match-beginning 4))
+             (nl-end (match-end 4))
+             (faces (ensure-list (get-text-property key-beg 'face))))
+        (cond
+         ;; Skip literal `#+...' lines inside `#+begin_src org' blocks.
+         ((get-text-property beg 'src-block))
+         ;; Hide `#+title:' and its padding spaces when a title is present so
+         ;; the document title sits flush left on the editorial margin.
+         ((and (string= key "title")
+               (memq 'org-document-info-keyword faces)
+               (< val-beg val-end))
+          (put-text-property beg val-beg 'invisible 'org-modern)
+          (when nl-beg
+            (put-text-property nl-beg nl-end 'line-spacing 0.45)))
+         ;; Align `#+date:'/`#+author:'/`#+email:'/`#+subtitle:' padding spaces
+         ;; in monospace and strip noisy outer timestamp brackets on `#+date:'.
+         ((and (member key '("date" "author" "email" "subtitle"))
+               (memq 'org-document-info-keyword faces))
+          (when (< sp-beg sp-end)
+            (put-text-property sp-beg sp-end 'face 'org-document-info-keyword))
+          (when (and (string= key "date")
+                     (> (- val-end val-beg) 2)
+                     (let ((open (char-after val-beg))
+                           (close (char-after (1- val-end))))
+                       (or (and (eq open ?<) (eq close ?>))
+                           (and (eq open ?\[) (eq close ?\])))))
+            (put-text-property val-beg (1+ val-beg) 'invisible 'org-modern)
+            (put-text-property (1- val-end) val-end 'invisible 'org-modern)))
+         ;; Give Denote metadata values the same softer value face as `#+date:'.
+         ((and (member key '("identifier" "signature"))
+               (memq 'org-meta-line faces)
+               (< val-beg val-end))
+          (put-text-property val-beg val-end 'face 'org-document-info))))))
+  nil)
+
 (defconst pet/org-padding-font-lock-keywords
   '((pet/org-pad-inline-code)
     (pet/org-pad-src-blocks)
-    (pet/org-clean-heading-dates))
-  "Font-lock keywords polishing Org inline code, src blocks, and date headings.")
+    (pet/org-clean-heading-dates)
+    (pet/org-clean-frontmatter))
+  "Font-lock keywords polishing Org inline code, blocks, headings, and metadata.")
 
 (defun pet/org-modern-padding-setup ()
   "Attach or remove Org visual padding keywords alongside `org-modern-mode'."
-  (if org-modern-mode
-      (progn
-        (make-local-variable 'font-lock-extra-managed-props)
-        (add-to-list 'font-lock-extra-managed-props 'line-height)
-        (font-lock-add-keywords nil pet/org-padding-font-lock-keywords 'append))
-    (font-lock-remove-keywords nil pet/org-padding-font-lock-keywords))
-  (font-lock-flush))
+  (unless (string-prefix-p " *org-src-fontification:" (buffer-name))
+    (if org-modern-mode
+        (progn
+          (make-local-variable 'font-lock-extra-managed-props)
+          (add-to-list 'font-lock-extra-managed-props 'line-height)
+          (add-to-list 'font-lock-extra-managed-props 'line-spacing)
+          (font-lock-add-keywords nil pet/org-padding-font-lock-keywords 'append))
+      (font-lock-remove-keywords nil pet/org-padding-font-lock-keywords))
+    (font-lock-flush)))
 
 (use-package org-modern
   :hook ((org-mode . org-modern-mode)
