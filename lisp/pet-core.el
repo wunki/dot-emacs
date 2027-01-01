@@ -153,6 +153,11 @@
   (when (executable-find "rg")
     (setq xref-search-program 'ripgrep)))
 
+(use-package project
+  :ensure nil
+  :defer t
+  :custom (project-vc-extra-root-markers '(".project")))
+
 (use-package compile
   :ensure nil
   :defer t
