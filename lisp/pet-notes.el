@@ -313,9 +313,9 @@
 
 (use-package olivetti
   :custom
-  ;; Target ~65-72 characters of Literata across Fontaine presets (Bringhurst /
-  ;; iA Writer reading measure); integer width scales automatically with font size.
-  (olivetti-body-width 70)
+  ;; 80 columns of the default monospace face hold ~70-72 characters of 1.35x
+  ;; Literata (~65-68 inside indented lists); integer width scales with font size.
+  (olivetti-body-width 80)
   :bind ("<f9>" . olivetti-mode))
 
 (provide 'pet-notes)
