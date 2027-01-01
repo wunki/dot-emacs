@@ -12,22 +12,26 @@
 (require 'use-package)
 
 (defvar cendre-themes-palette-overrides)
+(defvar fontaine-current-preset)
+(defvar ligature-composition-table)
+(defvar pet/after-reload-config-hook)
+(declare-function face-remap-remove-relative "face-remap")
 (declare-function olivetti-mode "olivetti")
 (declare-function olivetti-set-window "olivetti")
 
-(defvar pet/default-theme 'cendre
+(defconst pet/default-theme 'cendre
   "Theme loaded at startup when Cendre is available.")
 
-(defvar pet/fallback-theme 'modus-vivendi-tinted
+(defconst pet/fallback-theme 'modus-vivendi-tinted
   "Built-in theme used if `pet/default-theme' is unavailable.")
 
-(defvar pet/cendre-directory (expand-file-name "~/Code/cendre-emacs")
+(defconst pet/cendre-directory (expand-file-name "~/Code/cendre-emacs")
   "Local checkout directory for `cendre-themes'.")
 
-(defvar pet/cendre-repository "https://github.com/wunki/cendre-themes.git"
+(defconst pet/cendre-repository "https://github.com/wunki/cendre-themes.git"
   "Fallback Git repository for `cendre-themes' when no local checkout exists.")
 
-(defvar pet/heading-font-family "Inter"
+(defconst pet/heading-font-family "Inter"
   "Sans-serif font family for prose document titles and headings.")
 
 ;;; Fonts (Fontaine)
@@ -35,10 +39,13 @@
 ;; Apply Fontaine once on the first graphical frame. A daemon starts without
 ;; one, while a direct terminal session should never load Fontaine at all.
 (defun pet/setup-fontaine-for-frame (frame)
-  "Apply the saved Fontaine preset once when graphical FRAME appears."
+  "Apply the active or saved Fontaine preset on graphical FRAME."
   (when (display-graphic-p frame)
     (with-selected-frame frame
-      (fontaine-set-preset (or (fontaine-restore-latest-preset) 'ibm))
+      (fontaine-set-preset
+       (or (bound-and-true-p fontaine-current-preset)
+           (fontaine-restore-latest-preset)
+           'ibm))
       (fontaine-mode 1))
     (remove-hook 'after-make-frame-functions #'pet/setup-fontaine-for-frame)))
 
@@ -90,10 +97,27 @@
                    :bold-weight medium
                    :italic-family nil
                    :italic-slant italic
-                   :line-spacing (1 . 1))))
-  (if (daemonp)
-      (add-hook 'after-make-frame-functions #'pet/setup-fontaine-for-frame)
-    (pet/setup-fontaine-for-frame (selected-frame))))
+                   :line-spacing (1 . 1)))))
+
+(defvar-local pet/prose-face-remaps nil
+  "Face-remap cookies installed by `pet/apply-prose-buffer-style'.")
+
+(defun pet/apply-prose-buffer-style ()
+  "Apply buffer-local prose leading and face remaps idempotently."
+  ;; Literata ships a tall built-in ascent (1.49x natural line box), so add
+  ;; relative bottom leading only (~1.60x total) to balance whitespace above
+  ;; caps and below the baseline while scaling cleanly with font size.
+  (setq-local line-spacing '(0.0 . 0.10))
+  ;; Clear prior remaps so reloading config never stacks relative scaling.
+  (mapc #'face-remap-remove-relative pet/prose-face-remaps)
+  ;; `variable-pitch-mode' remaps `default' to `variable-pitch' (1.35x), so
+  ;; relative `:height' values in prose buffers multiply from 1.35x.  Scale
+  ;; `fixed-pitch' to 0.80x (~11.9pt, ~81% of Literata's x-height) so inline
+  ;; code and fenced blocks sit quietly inside prose, and use Literata's true
+  ;; Bold cut since Fontaine sets global `bold' to `medium' for code.
+  (setq pet/prose-face-remaps
+        (list (face-remap-add-relative 'fixed-pitch :height 0.80)
+              (face-remap-add-relative 'bold :weight 'bold))))
 
 (defun pet/prose-mode-setup ()
   "Enable editorial reading typography in prose buffers."
@@ -101,24 +125,24 @@
   (visual-line-mode 1)
   ;; Align wrapped list items and blockquotes under their text, like iA Writer.
   (visual-wrap-prefix-mode 1)
-  (olivetti-mode 1)
-  ;; Literata ships a tall built-in ascent (1.49x natural line box), so add
-  ;; relative bottom leading only (~1.60x total) to balance whitespace above
-  ;; caps and below the baseline while scaling cleanly with font size.
-  (setq-local line-spacing '(0.0 . 0.10))
-  ;; `variable-pitch-mode' remaps `default' to `variable-pitch' (1.35x), so
-  ;; relative `:height' values in prose buffers multiply from 1.35x.  Scale
-  ;; `fixed-pitch' to 0.80x (~11.9pt, ~81% of Literata's x-height) so inline
-  ;; code and fenced blocks sit quietly inside prose.
-  (face-remap-add-relative 'fixed-pitch :height 0.80)
-  ;; Fontaine sets global `bold' to `medium' for monospace code; use Literata's
-  ;; true Bold cut so bold emphasis stands out cleanly on dark prose grounds.
-  (face-remap-add-relative 'bold :weight 'bold))
+  (unless (bound-and-true-p olivetti-mode)
+    (olivetti-mode 1))
+  (pet/apply-prose-buffer-style))
+
+(defun pet/refresh-prose-buffers ()
+  "Reapply prose typography and face tweaks to open prose buffers."
+  (pet/apply-prose-face-tweaks)
+  (dolist (buf (buffer-list))
+    (unless (string-prefix-p " " (buffer-name buf))
+      (with-current-buffer buf
+        (when (derived-mode-p 'org-mode 'markdown-ts-mode)
+          (pet/apply-prose-buffer-style))))))
 
 ;; Use book-serif typography and a centered column only in prose modes, leaving
 ;; code, YAML, TOML, and Git commit buffers monospace.
 (add-hook 'org-mode-hook #'pet/prose-mode-setup)
 (add-hook 'markdown-ts-mode-hook #'pet/prose-mode-setup)
+(add-hook 'pet/after-reload-config-hook #'pet/refresh-prose-buffers)
 
 ;;; Themes
 
@@ -152,21 +176,24 @@
       (when (and (stringp tag-bg) (not (string-prefix-p "unspecified" tag-bg)))
         (set-face-attribute 'org-modern-tag nil :background tag-bg))))
   ;; Carve top and bottom margin out of inline code backgrounds in the page
-  ;; color so stacked pills never touch across lines, scaled from
-  ;; `frame-char-height' so proportions hold when font size changes.
-  (let* ((bg (face-background 'default nil t))
-         (box (when (and (stringp bg) (not (string-prefix-p "unspecified" bg)))
-                (let ((char-h (frame-char-height)))
-                  `(:line-width (,(max 1 (round (* char-h 0.06)))
-                                 . ,(- (max 2 (round (* char-h 0.16)))))
-                    :color ,bg)))))
-    (dolist (face '(org-code org-verbatim markdown-ts-code-span))
-      (when (facep face)
-        (let ((fbg (face-background face nil t)))
-          (set-face-attribute
-           face nil :box (and box (stringp fbg)
-                              (not (string-prefix-p "unspecified" fbg))
-                              box)))))))
+  ;; color so stacked pills never touch across lines, scaled from a graphical
+  ;; frame's `frame-char-height' so proportions hold across font scaling and
+  ;; daemon terminal reloads never overwrite GUI `:box' attributes.
+  (when-let* ((frame (or (and (display-graphic-p) (selected-frame))
+                         (seq-find #'display-graphic-p (frame-list)))))
+    (let* ((bg (face-background 'default frame t))
+           (box (when (and (stringp bg) (not (string-prefix-p "unspecified" bg)))
+                  (let ((char-h (frame-char-height frame)))
+                    `(:line-width (,(max 1 (round (* char-h 0.06)))
+                                   . ,(- (max 2 (round (* char-h 0.16)))))
+                      :color ,bg)))))
+      (dolist (face '(org-code org-verbatim markdown-ts-code-span))
+        (when (facep face)
+          (let ((fbg (face-background face frame t)))
+            (set-face-attribute
+             face nil :box (and box (stringp fbg)
+                                (not (string-prefix-p "unspecified" fbg))
+                                box))))))))
 
 (defun pet/refresh-prose-scale (&rest _)
   "Re-sync prose inline-code boxes and Olivetti widths after font scaling."
@@ -269,12 +296,24 @@ Return non-nil when `cendre-themes' is available."
     (load-theme pet/default-theme :no-confirm)
   (load-theme pet/fallback-theme :no-confirm))
 
+;; Activate Fontaine after `load-theme' so its `:bold-weight medium' overrides
+;; the theme's `bold' face instead of being clobbered on startup or reload.
+(if-let* ((frame (seq-find #'display-graphic-p (frame-list))))
+    (pet/setup-fontaine-for-frame frame)
+  (when (daemonp)
+    (add-hook 'after-make-frame-functions #'pet/setup-fontaine-for-frame)))
+
 ;;; Ligatures, icons, and modeline
 
 (use-package ligature
   :if (or (daemonp) (display-graphic-p))
   :functions (ligature-set-ligatures global-ligature-mode)
   :config
+  ;; Reset prior ligature tables before applying so reloads never chain parent
+  ;; composition tables or leave removed ligatures active in open buffers.
+  (when (bound-and-true-p global-ligature-mode)
+    (global-ligature-mode -1))
+  (setq ligature-composition-table nil)
   (ligature-set-ligatures
    'prog-mode
    '(".." ".=" "..." "..<" "::" ":::" ":=" "::=" ";;" ";;;" "??" "???"

@@ -10,6 +10,7 @@
 
 (defvar ns-command-modifier)
 (defvar ns-option-modifier)
+(defvar pet/config-modules)
 (declare-function ansi-color-compilation-filter "ansi-color")
 (declare-function mise-default-exclude "mise")
 (declare-function ns-do-hide-emacs "ns-win")
@@ -89,7 +90,8 @@
   :custom
   (exec-path-from-shell-variables '("PATH" "MANPATH" "SSH_AUTH_SOCK"))
   :config
-  (exec-path-from-shell-initialize))
+  (unless (bound-and-true-p pet/reloading-config)
+    (exec-path-from-shell-initialize)))
 
 ;; Prepend mise shims for GUI/daemon sessions and track per-project env via mise.
 (let* ((shims-dir (expand-file-name "~/.local/share/mise/shims"))
@@ -248,15 +250,57 @@
    (t
     (keyboard-quit))))
 
+(defvar pet/reloading-config nil
+  "Non-nil while `pet/reload-config' is reloading configuration modules.")
+
+(defvar pet/after-reload-config-hook nil
+  "Hook run by `pet/reload-config' after reloading modules to refresh buffers.")
+
 (defun pet/edit-emacs-configuration ()
   "Find and open a file in the Emacs configuration."
   (interactive)
   (let ((default-directory user-emacs-directory))
     (call-interactively #'project-find-file)))
 
+(defun pet/reload-config ()
+  "Reload `init.el' and all configuration modules, then refresh open buffers.
+Saves any unsaved `.el' buffers under `user-emacs-directory' first, reloads
+every module in `pet/config-modules' via `load' (bypassing `require'), runs
+`pet/after-reload-config-hook', and flushes font-lock in open buffers."
+  (interactive)
+  (save-some-buffers
+   t
+   (lambda ()
+     (and buffer-file-name
+          (string-suffix-p ".el" buffer-file-name)
+          (file-in-directory-p buffer-file-name user-emacs-directory))))
+  (let ((pet/reloading-config t)
+        (init-file (expand-file-name "init.el" user-emacs-directory)))
+    (condition-case-unless-debug err
+        (load init-file nil 'nomessage)
+      (error
+       (error "Failed reloading init.el: %s" (error-message-string err))))
+    (dolist (module pet/config-modules)
+      (let ((file (expand-file-name (format "lisp/%s.el" module)
+                                    user-emacs-directory)))
+        (condition-case-unless-debug err
+            (load file nil 'nomessage)
+          (error
+           (error "Failed reloading %s: %s"
+                  (file-relative-name file user-emacs-directory)
+                  (error-message-string err)))))))
+  (run-hooks 'pet/after-reload-config-hook)
+  (dolist (buf (buffer-list))
+    (unless (string-prefix-p " " (buffer-name buf))
+      (with-current-buffer buf
+        (when (bound-and-true-p font-lock-mode)
+          (font-lock-flush)))))
+  (message "Reloaded %d configuration modules." (length pet/config-modules)))
+
 (keymap-global-set "C-g" #'pet/keyboard-quit-dwim)
 (keymap-global-set "C-x C-m" #'execute-extended-command)
 (keymap-global-set "C-c I" #'pet/edit-emacs-configuration)
+(keymap-global-set "C-c R" #'pet/reload-config)
 (keymap-global-set "C-c r" #'rename-visited-file)
 
 ;; Scale text across all buffers by default.

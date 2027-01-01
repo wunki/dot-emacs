@@ -1,9 +1,9 @@
 EMACS ?= emacs
 ELISP_FILES := early-init.el init.el $(wildcard lisp/*.el)
 
-.PHONY: check check-files check-compile check-startup
+.PHONY: check check-files check-compile check-startup check-reload
 
-check: check-files check-compile check-startup
+check: check-files check-compile check-startup check-reload
 
 check-files:
 	@for file in $(ELISP_FILES); do \
@@ -79,3 +79,32 @@ check-startup:
 			    (princ (concat \"Startup error: \" e \"\n\"))) \
 			  (kill-emacs 1)))"
 	@echo "Clean batch startup passed."
+
+check-reload:
+	@$(EMACS) --batch -Q --init-directory "$(CURDIR)" \
+		--eval "(let ((errors nil)) \
+			(advice-add 'display-warning :after \
+			  (lambda (type message &optional level &rest _) \
+			    (when (eq level :error) \
+			      (push (format \"%s: %s\" type message) errors)))) \
+			(load (expand-file-name \"early-init.el\" user-emacs-directory) nil t) \
+			(load (expand-file-name \"init.el\" user-emacs-directory) nil t) \
+			(run-hooks 'after-init-hook 'emacs-startup-hook) \
+			(with-current-buffer (find-file-noselect \"$(CURDIR)/README.org\") \
+			  (setq-local olivetti-body-width 55) \
+			  (setq-local line-spacing '(0.9 . 0.9)) \
+			  (pet/reload-config) \
+			  (pet/reload-config) \
+			  (unless (= olivetti-body-width (default-value 'olivetti-body-width)) \
+			    (push (format \"olivetti-body-width did not reset: %S\" olivetti-body-width) errors)) \
+			  (when (equal line-spacing '(0.9 . 0.9)) \
+			    (push (format \"line-spacing did not reset: %S\" line-spacing) errors)) \
+			  (unless (= (length (alist-get 'fixed-pitch face-remapping-alist)) 2) \
+			    (push (format \"fixed-pitch face remaps stacked: %S\" face-remapping-alist) errors)) \
+			  (when (> (length (alist-get 'fringe face-remapping-alist)) 2) \
+			    (push (format \"fringe face remaps leaked: %S\" face-remapping-alist) errors))) \
+			(when errors \
+			  (dolist (e (nreverse errors)) \
+			    (princ (concat \"Reload error: \" e \"\n\"))) \
+			  (kill-emacs 1)))"
+	@echo "Clean config reload passed."

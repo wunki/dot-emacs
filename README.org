@@ -36,7 +36,7 @@ Keep feature-specific helpers next to the feature that owns them. Comments shoul
 
 When running Emacs as a Linux systemd user daemon, =C-x C-c= closes only the current client frame while the daemon and its buffers stay open. Opening a fresh terminal client restores the last closed top-level terminal window layout while the daemon stays running.
 
-After editing configuration, evaluate the changed definition or module when possible. For a full daemon restart, save modified buffers first and run:
+After editing configuration, press =C-c R= (=pet/reload-config=) to save edited =.el= files, reload =init.el= and all modules under =lisp/=, and refresh open buffers without closing live terminals or REPLs. Changes to =early-init.el= or removing existing hooks and bindings still need =M-x restart-emacs= (or, on a Linux daemon, saving modified buffers first and running):
 
 #+begin_src shell
   systemctl --user restart emacs.service

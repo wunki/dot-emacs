@@ -20,9 +20,10 @@
 ;; Package management (built-in package.el + use-package).
 (require 'package)
 (add-to-list 'package-archives '("melpa" . "https://melpa.org/packages/") t)
-(package-initialize)
-(unless package-archive-contents
-  (package-refresh-contents))
+(unless (bound-and-true-p package--initialized)
+  (package-initialize)
+  (unless package-archive-contents
+    (package-refresh-contents)))
 
 ;; Give live Elisp Flymake access to `lisp/' and all installed `elpa/' packages.
 (setq elisp-flymake-byte-compile-load-path (cons "./" load-path))
@@ -30,19 +31,23 @@
 (require 'use-package)
 (setq use-package-always-ensure t)
 
-;; Core environment and interface
-(require 'pet-core)
-(require 'pet-editing)
-(require 'pet-completion)
-(require 'pet-looks)
-(require 'pet-terminal)
+(defconst pet/config-modules
+  '(;; Core environment and interface
+    pet-core
+    pet-editing
+    pet-completion
+    pet-looks
+    pet-terminal
+    ;; Workflows and languages
+    pet-git
+    pet-notes
+    pet-languages
+    pet-lisp
+    pet-odin)
+  "Ordered list of configuration modules loaded from `lisp/'.")
 
-;; Workflows and languages
-(require 'pet-git)
-(require 'pet-notes)
-(require 'pet-languages)
-(require 'pet-lisp)
-(require 'pet-odin)
+(unless (bound-and-true-p pet/reloading-config)
+  (mapc #'require pet/config-modules))
 
 (provide 'init)
 ;;; init.el ends here

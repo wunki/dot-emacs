@@ -10,13 +10,18 @@
 
 (defvar org-hide-emphasis-markers)
 (defvar org-modern-mode)
+(defvar olivetti-body-width)
+(defvar pet/after-reload-config-hook)
 (defvar project-prefix-map)
+(declare-function olivetti-set-window "olivetti")
 (declare-function org-end-of-subtree "org")
+(declare-function org-modern-mode "org-modern")
+(declare-function org-restart-font-lock "org")
 (declare-function project-current "project")
 (declare-function project-root "project")
 (declare-function which-key-add-key-based-replacements "which-key")
 
-(defvar pet/notes-directory "~/Notes"
+(defconst pet/notes-directory "~/Notes"
   "Directory holding personal Denote notes.")
 
 (defvar-keymap pet/notes-map
@@ -317,6 +322,23 @@
   ;; Literata (~65-68 inside indented lists); integer width scales with font size.
   (olivetti-body-width 80)
   :bind ("<f9>" . olivetti-mode))
+
+(defun pet/refresh-notes-buffers ()
+  "Reapply Org, `org-modern', and Olivetti defaults to open buffers."
+  (dolist (buf (buffer-list))
+    (unless (string-prefix-p " " (buffer-name buf))
+      (with-current-buffer buf
+        (when (derived-mode-p 'org-mode)
+          (org-restart-font-lock)
+          (when (bound-and-true-p org-modern-mode)
+            (org-modern-mode -1)
+            (org-modern-mode 1)))
+        (when (bound-and-true-p olivetti-mode)
+          (kill-local-variable 'olivetti-body-width)
+          (dolist (win (get-buffer-window-list buf nil t))
+            (olivetti-set-window win)))))))
+
+(add-hook 'pet/after-reload-config-hook #'pet/refresh-notes-buffers)
 
 (provide 'pet-notes)
 ;;; pet-notes.el ends here
