@@ -95,6 +95,12 @@
                    :default-family "Maple Mono")
                   (victor
                    :default-family "Victor Mono")
+                  ;; Cartograph CF has no Medium weight (skips to DemiBold) and
+                  ;; a tight 1.20x line box.
+                  (cartograph
+                   :default-family "Cartograph CF"
+                   :bold-weight semibold
+                   :line-spacing (2 . 2))
                   (t
                    :default-family "Maple Mono"
                    :default-weight regular
