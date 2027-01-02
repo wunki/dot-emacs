@@ -95,11 +95,13 @@
                    :default-family "Maple Mono")
                   (victor
                    :default-family "Victor Mono")
-                  ;; Cartograph CF has no Medium weight (skips to DemiBold) and
-                  ;; a tight 1.20x line box.
+                  ;; Cartograph CF Regular runs heavy on dark grounds, so use
+                  ;; Light (`semilight' in CoreText) with Regular for bold, and
+                  ;; add line spacing for its tight 1.20x line box.
                   (cartograph
                    :default-family "Cartograph CF"
-                   :bold-weight semibold
+                   :default-weight semilight
+                   :bold-weight regular
                    :line-spacing (2 . 2))
                   (t
                    :default-family "Maple Mono"
