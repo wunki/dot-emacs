@@ -82,7 +82,7 @@
                    :fixed-pitch-family "Triplicate A Code"
                    :variable-pitch-family "Valkyrie A"
                    :bold-weight bold
-                   :line-spacing nil)
+                   :line-spacing (1 . 1))
                   ;; TX-02 ships only regular and bold, with a tight 1.20x line
                   ;; box, so use true bold and extra line spacing.
                   (tx-02
@@ -93,10 +93,6 @@
                    :default-family "Comic Code Ligatures")
                   (maple
                    :default-family "Maple Mono")
-                  ;; Operator Mono encodes Bold at OS/2 weight 400 (CoreText
-                  ;; 0.0), so `regular' picks Bold.  Use `semilight' for the
-                  ;; Book/Light cut and `regular' for Bold, with extra spacing
-                  ;; for its tight 1.20x line box.
                   (operator
                    :default-family "Operator Mono"
                    :default-weight semilight
@@ -105,7 +101,7 @@
                   (t
                    :default-family "Maple Mono"
                    :default-weight regular
-                   :default-height 110
+                   :default-height 130
                    ;; Use `IBM Plex Mono' for `fixed-pitch' (clean 1.30x line
                    ;; box) at 1.0x for non-prose buffers; `pet/prose-mode-setup'
                    ;; scales it down by `pet/prose-tuning' inside prose buffers.
@@ -200,7 +196,8 @@ height so proportions hold across font scaling and daemon TTY reloads."
   (mapc #'disable-theme custom-enabled-themes))
 
 (defface pet/markdown-gutter
-  '((t :inherit (fixed-pitch font-lock-comment-face)
+  '((t :inherit
+       (fixed-pitch font-lock-comment-face)
        :slant normal :weight regular :height 0.85))
   "Face for hanging Markdown gutter markers and spacer prefixes."
   :group 'faces)
