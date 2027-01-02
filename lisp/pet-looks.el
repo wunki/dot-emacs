@@ -144,9 +144,12 @@ height so proportions hold across font scaling and daemon TTY reloads."
         :color ,bg))))
 
 (defun pet/apply-prose-buffer-style ()
-  "Apply buffer-local prose leading and face remaps idempotently."
+  "Apply buffer-local prose leading, cursor, and face remaps idempotently."
   ;; Relative leading (~1.60x total) scales cleanly with font size.
-  (setq-local line-spacing (pet/prose-tuning :leading))
+  ;; Use a steady 2px bar cursor so proportional glyphs and blank lines never
+  ;; make a box cursor jump between wide blocks and thin bars.
+  (setq-local line-spacing (pet/prose-tuning :leading)
+              cursor-type '(bar . 2))
   ;; Clear prior remaps so reloading config never stacks relative scaling.
   (mapc #'face-remap-remove-relative pet/prose-face-remaps)
   ;; `variable-pitch-mode' remaps `default' to `variable-pitch' (1.35x), so
@@ -167,8 +170,10 @@ height so proportions hold across font scaling and daemon TTY reloads."
   "Enable editorial reading typography in prose buffers."
   (variable-pitch-mode 1)
   (visual-line-mode 1)
-  ;; Align wrapped list items and blockquotes under their text, like iA Writer.
-  (visual-wrap-prefix-mode 1)
+  ;; Org relies on `visual-wrap-prefix-mode' for hanging list/quote wraps;
+  ;; Markdown manages its own `line-prefix'/`wrap-prefix' hanging gutter.
+  (unless (derived-mode-p 'markdown-ts-mode)
+    (visual-wrap-prefix-mode 1))
   (unless (bound-and-true-p olivetti-mode)
     (olivetti-mode 1))
   (pet/apply-prose-buffer-style))
@@ -195,6 +200,12 @@ height so proportions hold across font scaling and daemon TTY reloads."
   "Disable active themes before a new theme is loaded."
   (mapc #'disable-theme custom-enabled-themes))
 
+(defface pet/markdown-gutter
+  '((t :inherit (fixed-pitch font-lock-comment-face)
+       :slant normal :weight regular :height 0.85))
+  "Face for hanging Markdown gutter markers and spacer prefixes."
+  :group 'faces)
+
 (defface pet/markdown-frontmatter-key
   '((t :inherit (fixed-pitch font-lock-comment-face) :slant normal))
   "Face for Markdown frontmatter delimiters and keys."
@@ -216,6 +227,14 @@ height so proportions hold across font scaling and daemon TTY reloads."
                           :inherit 'italic
                           :foreground 'unspecified
                           :background 'unspecified)))
+  ;; Dim visible Markdown syntax delimiters and link URLs like iA Writer so
+  ;; punctuation recedes cleanly behind styled prose.
+  (dolist (face '(markdown-ts-delimiter markdown-ts-link-destination))
+    (when (facep face)
+      (set-face-attribute face nil
+                          :inherit 'font-lock-comment-face
+                          :foreground 'unspecified
+                          :slant 'normal)))
   (when (facep 'org-document-title)
     (set-face-attribute 'org-document-title nil
                         :family (pet/prose-tuning :heading-family)))

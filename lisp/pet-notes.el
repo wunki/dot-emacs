@@ -24,6 +24,7 @@
 (declare-function org-restart-font-lock "org")
 (declare-function project-current "project")
 (declare-function project-root "project")
+(declare-function visual-wrap-prefix-mode "visual-wrap")
 (declare-function which-key-add-key-based-replacements "which-key")
 
 (defconst pet/notes-directory "~/Notes"
@@ -321,7 +322,36 @@
   (with-eval-after-load 'denote
     (consult-denote-mode 1)))
 
-;;; Markdown
+;;; Markdown (iA Writer-style dimmed syntax and hanging left gutter)
+
+(defconst pet/markdown-gutter-width 5
+  "Left gutter width in `pet/markdown-gutter' columns for hanging markers.")
+
+(defconst pet/markdown-olivetti-extra-columns 4
+  "Extra Olivetti columns reserving room for the hanging Markdown gutter.")
+
+(defun pet/markdown-gutter-space (columns)
+  "Return a `pet/markdown-gutter' spacer string of COLUMNS spaces."
+  (propertize (make-string (max 0 columns) ?\s) 'face 'pet/markdown-gutter))
+
+(defun pet/markdown-set-gutter-line (bol eol pad wrap-cols)
+  "Set hanging `line-prefix' (PAD) and `wrap-prefix' (WRAP-COLS) on BOL..EOL."
+  (when (< bol eol)
+    (add-text-properties
+     bol eol
+     `(line-prefix ,(pet/markdown-gutter-space pad)
+       wrap-prefix ,(pet/markdown-gutter-space wrap-cols)))))
+
+(defun pet/markdown--existing-gutter-pad (bol)
+  "Return the current `line-prefix' column count at BOL."
+  (let ((prefix (or (get-text-property bol 'line-prefix) line-prefix)))
+    (if (stringp prefix) (length prefix) 0)))
+
+(defun pet/markdown--column-at (pos)
+  "Return visual column at POS, accounting for tabs."
+  (save-excursion
+    (goto-char pos)
+    (current-column)))
 
 ;; Tree-sitter `@capture' names reject `/', so these font-lock handlers use a
 ;; `pet-markdown--' prefix.
@@ -350,6 +380,138 @@ OVERRIDE, START, and END follow `treesit-fontify-with-override'."
                'pet/markdown-frontmatter-key override start end)))
             (forward-line 1)))))))
 
+(defun pet-markdown--hang-heading (node override start end &rest _)
+  "Hang ATX heading NODE's `#' prefix in the left gutter like iA Writer.
+OVERRIDE, START, and END follow `treesit-fontify-with-override'."
+  (unless markdown-ts-hide-markup
+    (save-excursion
+      (goto-char (treesit-node-start node))
+      (let* ((bol (line-beginning-position))
+             (eol (line-end-position))
+             (marker-start (progn (skip-chars-forward " \t" eol) (point)))
+             (text-start (progn
+                           (skip-chars-forward "#" eol)
+                           (skip-chars-forward " \t" eol)
+                           (point)))
+             (text-col (pet/markdown--column-at text-start)))
+        (when (> text-start marker-start)
+          (if (string-blank-p (buffer-substring-no-properties bol marker-start))
+              (let ((pad (max 0 (- pet/markdown-gutter-width text-col))))
+                (treesit-fontify-with-override
+                 bol text-start 'pet/markdown-gutter override start end)
+                (pet/markdown-set-gutter-line bol eol pad (+ pad text-col)))
+            (let ((pad (pet/markdown--existing-gutter-pad bol)))
+              (treesit-fontify-with-override
+               marker-start text-start 'pet/markdown-gutter override start end)
+              (pet/markdown-set-gutter-line bol eol pad (+ pad text-col)))))))))
+
+(defun pet-markdown--hang-list-marker (node override start end &rest _)
+  "Hang list marker NODE (`-', `1.') in the left gutter like iA Writer.
+OVERRIDE, START, and END follow `treesit-fontify-with-override'."
+  (unless markdown-ts-hide-markup
+    (save-excursion
+      (goto-char (treesit-node-start node))
+      (let* ((bol (line-beginning-position))
+             (eol (line-end-position))
+             (marker-start (progn
+                             (skip-chars-forward " \t" (treesit-node-end node))
+                             (point)))
+             (text-start (progn
+                           (goto-char (treesit-node-end node))
+                           (skip-chars-forward " \t" eol)
+                           (point)))
+             (marker-col (pet/markdown--column-at marker-start))
+             (text-col (pet/markdown--column-at text-start))
+             (marker-cols (- text-col marker-col)))
+        (when (> text-start marker-start)
+          (if (string-blank-p (buffer-substring-no-properties bol marker-start))
+              (let ((pad (max 0 (- pet/markdown-gutter-width marker-cols))))
+                (treesit-fontify-with-override
+                 bol text-start 'pet/markdown-gutter override start end)
+                (pet/markdown-set-gutter-line bol eol pad (+ pad text-col)))
+            (let ((pad (pet/markdown--existing-gutter-pad bol)))
+              (treesit-fontify-with-override
+               marker-start text-start 'pet/markdown-gutter override start end)
+              (pet/markdown-set-gutter-line bol eol pad (+ pad text-col)))))))))
+
+(defun pet-markdown--hang-list-continuations (node override start end &rest _)
+  "Align indented continuation lines inside list item NODE with its text.
+OVERRIDE, START, and END follow `treesit-fontify-with-override'."
+  (unless markdown-ts-hide-markup
+    (save-excursion
+      (when-let* ((marker (treesit-node-child node 0))
+                  ((string-prefix-p "list_marker_" (treesit-node-type marker))))
+        (goto-char (treesit-node-start marker))
+        (let* ((item-bol (line-beginning-position))
+               (item-eol (line-end-position))
+               (marker-start (progn
+                               (skip-chars-forward " \t" (treesit-node-end marker))
+                               (point)))
+               (text-start (progn
+                             (goto-char (treesit-node-end marker))
+                             (skip-chars-forward " \t" item-eol)
+                             (point)))
+               (marker-cols (- (pet/markdown--column-at text-start)
+                               (pet/markdown--column-at marker-start)))
+               (pad (max 0 (- pet/markdown-gutter-width marker-cols))))
+          (when (string-blank-p (buffer-substring-no-properties item-bol marker-start))
+            (dolist (child (treesit-node-children node))
+              (when (equal (treesit-node-type child) "paragraph")
+                (let ((limit (min end (treesit-node-end child))))
+                  (goto-char (max start (treesit-node-start child)))
+                  (beginning-of-line)
+                  (while (< (point) limit)
+                    (let ((bol (point))
+                          (eol (line-end-position)))
+                      (when (> bol item-bol)
+                        (skip-chars-forward " \t" eol)
+                        (let ((indent-end (point)))
+                          (when (and (> indent-end bol)
+                                     (< indent-end eol)
+                                     (not (eq (char-after indent-end) ?>)))
+                            (let ((indent-col (current-column)))
+                              (treesit-fontify-with-override
+                               bol indent-end 'pet/markdown-gutter override start end)
+                              (pet/markdown-set-gutter-line
+                               bol eol pad (+ pad indent-col)))))))
+                    (forward-line 1)))))))))))
+
+(defun pet-markdown--hang-blockquote (node override start end &rest _)
+  "Hang blockquote NODE's `>' markers in the left gutter like iA Writer.
+OVERRIDE, START, and END follow `treesit-fontify-with-override'."
+  (unless markdown-ts-hide-markup
+    (save-excursion
+      (save-match-data
+        (let* ((node-start (treesit-node-start node))
+               (first-bol (save-excursion
+                            (goto-char node-start)
+                            (line-beginning-position)))
+               (limit (min end (treesit-node-end node))))
+          (goto-char (max start node-start))
+          (beginning-of-line)
+          (while (< (point) limit)
+            (let ((bol (point))
+                  (eol (line-end-position)))
+              (cond
+               ((looking-at "^[ \t]*\\(\\(?:>[ \t]*\\)+\\)")
+                (let* ((text-start (match-end 1))
+                       (text-col (pet/markdown--column-at text-start))
+                       ;; Keep bare `>' separator lines on the same rail as `> '.
+                       (pad (max 0 (- pet/markdown-gutter-width 2))))
+                  (treesit-fontify-with-override
+                   bol text-start 'pet/markdown-gutter override start end)
+                  (pet/markdown-set-gutter-line bol eol pad (+ pad text-col))))
+               ((and (= bol first-bol)
+                     (goto-char node-start)
+                     (looking-at "\\(?:>[ \t]*\\)+"))
+                (let* ((text-start (match-end 0))
+                       (text-col (pet/markdown--column-at text-start))
+                       (pad (pet/markdown--existing-gutter-pad bol)))
+                  (treesit-fontify-with-override
+                   node-start text-start 'pet/markdown-gutter override start end)
+                  (pet/markdown-set-gutter-line bol eol pad (+ pad text-col))))))
+            (forward-line 1)))))))
+
 (defun pet-markdown--pad-code-span (node _override _start _end &rest _)
   "Replace hidden inline-code backtick NODE with horizontal pill padding."
   (when markdown-ts-hide-markup
@@ -373,61 +535,106 @@ or at DELIM itself to avoid clobbering list or blockquote markers."
       dstart)))
 
 (defun pet-markdown--pad-code-block (node _override _start _end &rest _)
-  "Balance recessed fenced code block NODE padding when markup is hidden."
-  (when markdown-ts-hide-markup
-    (let* ((delims (seq-filter
-                    (lambda (child)
-                      (equal (treesit-node-type child)
-                             "fenced_code_block_delimiter"))
-                    (treesit-node-children node)))
-           (open-delim (car delims))
-           (close-delim (cadr delims))
-           (lang-node (treesit-search-subtree node "\\`language\\'" nil nil 2)))
-      (save-excursion
-        (when open-delim
-          (goto-char (treesit-node-start open-delim))
-          (let* ((beg (pet-markdown--fence-line-start open-delim))
-                 (eol (line-end-position))
-                 (nl (min (1+ eol) (point-max))))
-            (put-text-property beg nl 'face 'markdown-ts-code-block-markup-hidden)
-            (if lang-node
-                (let ((lbeg (treesit-node-start lang-node))
-                      (lend (treesit-node-end lang-node)))
-                  (put-text-property lbeg lend 'invisible nil)
-                  (put-text-property lbeg lend 'face 'markdown-ts-language-keyword)
+  "Style fenced code block NODE delimiters into one recessed code slab."
+  (let* ((delims (seq-filter
+                  (lambda (child)
+                    (equal (treesit-node-type child)
+                           "fenced_code_block_delimiter"))
+                  (treesit-node-children node)))
+         (open-delim (car delims))
+         (close-delim (cadr delims))
+         (lang-node (treesit-search-subtree node "\\`language\\'" nil nil 2)))
+    (save-excursion
+      (if markdown-ts-hide-markup
+          (progn
+            (when open-delim
+              (goto-char (treesit-node-start open-delim))
+              (let* ((beg (pet-markdown--fence-line-start open-delim))
+                     (eol (line-end-position))
+                     (nl (min (1+ eol) (point-max))))
+                (put-text-property beg nl 'face 'markdown-ts-code-block-markup-hidden)
+                (if lang-node
+                    (let ((lbeg (treesit-node-start lang-node))
+                          (lend (treesit-node-end lang-node)))
+                      (put-text-property lbeg lend 'invisible nil)
+                      (put-text-property lbeg lend 'face 'markdown-ts-language-keyword)
+                      (when (< eol (point-max))
+                        (put-text-property eol nl 'line-height '(nil . 1.26))))
+                  (add-face-text-property beg nl '(:height 0.55))
                   (when (< eol (point-max))
-                    (put-text-property eol nl 'line-height '(nil . 1.26))))
-              (add-face-text-property beg nl '(:height 0.55))
-              (when (< eol (point-max))
-                (put-text-property eol nl 'line-height '((nil . 1.0) (nil . 1.0)))))))
-        (when close-delim
-          (goto-char (treesit-node-start close-delim))
-          (let* ((beg (pet-markdown--fence-line-start close-delim))
+                    (put-text-property eol nl 'line-height '((nil . 1.0) (nil . 1.0)))))))
+            (when close-delim
+              (goto-char (treesit-node-start close-delim))
+              (let* ((beg (pet-markdown--fence-line-start close-delim))
+                     (eol (line-end-position))
+                     (nl (min (1+ eol) (point-max))))
+                (put-text-property beg nl 'face 'markdown-ts-code-block-markup-hidden)
+                (add-face-text-property beg nl '(:height 0.55))
+                (when (< eol (point-max))
+                  (put-text-property eol nl 'line-height '((nil . 1.0) (nil . 1.0)))))))
+        ;; Visible-markup mode (iA Writer default): keep fences dimmed in the
+        ;; same fixed-pitch recessed slab as the code content.
+        (dolist (delim (delq nil (list open-delim close-delim)))
+          (goto-char (treesit-node-start delim))
+          (let* ((beg (pet-markdown--fence-line-start delim))
                  (eol (line-end-position))
                  (nl (min (1+ eol) (point-max))))
-            (put-text-property beg nl 'face 'markdown-ts-code-block-markup-hidden)
-            (add-face-text-property beg nl '(:height 0.55))
-            (when (< eol (point-max))
-              (put-text-property eol nl 'line-height '((nil . 1.0) (nil . 1.0))))))))))
+            (put-text-property beg nl 'face '(markdown-ts-language-keyword
+                                              markdown-ts-code-block))))))))
 
 (defun pet/markdown-polish-rules ()
-  "Return Tree-sitter font-lock rules polishing Markdown prose presentation."
+  "Return Tree-sitter font-lock rules for iA Writer-style Markdown editing."
   (treesit-font-lock-rules
    :language 'markdown
    :feature 'pet-polish
    :override t
    '([(minus_metadata) (plus_metadata)] @pet-markdown--fontify-frontmatter
+     (block_quote) @pet-markdown--hang-blockquote
+     [(list_marker_minus)
+      (list_marker_plus)
+      (list_marker_star)
+      (list_marker_dot)
+      (list_marker_parenthesis)] @pet-markdown--hang-list-marker
+     (list_item) @pet-markdown--hang-list-continuations
+     (atx_heading) @pet-markdown--hang-heading
      (fenced_code_block) @pet-markdown--pad-code-block)
    :language 'markdown-inline
    :feature 'pet-polish
    :override t
    '((code_span_delimiter) @pet-markdown--pad-code-span)))
 
+(defun pet/markdown-sync-gutter (&rest _)
+  "Sync Markdown gutter prefixes, wrapping, and Olivetti width with markup state."
+  (when (and (derived-mode-p 'markdown-ts-mode)
+             (not (derived-mode-p 'markdown-ts-view-mode))
+             (treesit-parser-list nil 'markdown))
+    (if markdown-ts-hide-markup
+        (progn
+          (kill-local-variable 'line-prefix)
+          (kill-local-variable 'wrap-prefix)
+          (when (boundp 'olivetti-body-width)
+            (kill-local-variable 'olivetti-body-width))
+          (unless (bound-and-true-p visual-wrap-prefix-mode)
+            (visual-wrap-prefix-mode 1)))
+      (when (bound-and-true-p visual-wrap-prefix-mode)
+        (visual-wrap-prefix-mode -1))
+      (let ((gutter (pet/markdown-gutter-space pet/markdown-gutter-width)))
+        (setq-local line-prefix gutter
+                    wrap-prefix gutter))
+      (when (boundp 'olivetti-body-width)
+        (setq-local olivetti-body-width
+                    (+ (default-value 'olivetti-body-width)
+                       pet/markdown-olivetti-extra-columns))))
+    (when (bound-and-true-p olivetti-mode)
+      (dolist (win (get-buffer-window-list (current-buffer) nil t))
+        (olivetti-set-window win)))))
+
 (defun pet/markdown-polish-setup ()
-  "Attach editorial frontmatter and code polish rules in `markdown-ts-mode'."
+  "Attach iA Writer gutter, frontmatter, and code rules in `markdown-ts-mode'."
   (when (treesit-parser-list nil 'markdown)
     (make-local-variable 'font-lock-extra-managed-props)
-    (add-to-list 'font-lock-extra-managed-props 'line-height)
+    (dolist (prop '(line-height line-prefix wrap-prefix))
+      (add-to-list 'font-lock-extra-managed-props prop))
     ;; Drop `markdown-ts-mode''s frontmatter-only `yaml'/`toml' range rules so
     ;; fenced `yaml'/`toml' code blocks cannot later append rules that clobber
     ;; compact monospace frontmatter; fenced blocks use their own range rule.
@@ -460,7 +667,8 @@ or at DELIM itself to avoid clobbering list or blockquote markers."
       (setq-local treesit-font-lock-feature-list
                   (cons (cons 'pet-polish (car treesit-font-lock-feature-list))
                         (cdr treesit-font-lock-feature-list))))
-    (treesit-font-lock-recompute-features)))
+    (treesit-font-lock-recompute-features)
+    (pet/markdown-sync-gutter)))
 
 ;; Register `markdown-ts-mode' explicitly so `elpa/markdown-mode' pulled in by
 ;; Forge does not claim Markdown files, and so Eglot can autoload
@@ -471,12 +679,16 @@ or at DELIM itself to avoid clobbering list or blockquote markers."
   :mode ("\\.md\\'" "\\.markdown\\'")
   :hook (markdown-ts-mode . pet/markdown-polish-setup)
   :custom
-  (markdown-ts-hide-markup t)
+  ;; Keep syntax visible and dimmed like iA Writer; toggle with `C-c C-x C-m'.
+  (markdown-ts-hide-markup nil)
   (markdown-ts-ellipsis " ▾")
   (markdown-ts-unordered-list-marker
-   '(("• " . "- ") ("◦ " . "- ") ("– " . "- "))))
+   '(("• " . "- ") ("◦ " . "- ") ("– " . "- ")))
+  :config
+  (advice-add 'markdown-ts--set-hide-markup :after #'pet/markdown-sync-gutter))
 
 (use-package olivetti
+  :hook (olivetti-mode . pet/markdown-sync-gutter)
   :custom
   ;; 80 columns of the default monospace face hold ~70-72 characters of 1.35x
   ;; Literata (~65-68 inside indented lists); integer width scales with font size.
@@ -488,20 +700,25 @@ or at DELIM itself to avoid clobbering list or blockquote markers."
   (dolist (buf (buffer-list))
     (unless (string-prefix-p " " (buffer-name buf))
       (with-current-buffer buf
-        (when (derived-mode-p 'org-mode)
+        (cond
+         ((derived-mode-p 'org-mode)
           (org-restart-font-lock)
           (when (bound-and-true-p org-modern-mode)
             (org-modern-mode -1)
-            (org-modern-mode 1)))
-        (when (and (derived-mode-p 'markdown-ts-mode)
-                   (not (derived-mode-p 'markdown-ts-view-mode)))
+            (org-modern-mode 1))
+          (when (bound-and-true-p olivetti-mode)
+            (kill-local-variable 'olivetti-body-width)
+            (dolist (win (get-buffer-window-list buf nil t))
+              (olivetti-set-window win))))
+         ((and (derived-mode-p 'markdown-ts-mode)
+               (not (derived-mode-p 'markdown-ts-view-mode)))
           (pet/markdown-polish-setup)
           (markdown-ts--apply-ellipsis)
           (markdown-ts--set-hide-markup markdown-ts-hide-markup))
-        (when (bound-and-true-p olivetti-mode)
+         ((bound-and-true-p olivetti-mode)
           (kill-local-variable 'olivetti-body-width)
           (dolist (win (get-buffer-window-list buf nil t))
-            (olivetti-set-window win)))))))
+            (olivetti-set-window win))))))))
 
 (add-hook 'pet/after-reload-config-hook #'pet/refresh-notes-buffers)
 

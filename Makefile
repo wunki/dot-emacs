@@ -90,25 +90,19 @@ check-reload:
 			(load (expand-file-name \"early-init.el\" user-emacs-directory) nil t) \
 			(load (expand-file-name \"init.el\" user-emacs-directory) nil t) \
 			(run-hooks 'after-init-hook 'emacs-startup-hook) \
-			(with-current-buffer (find-file-noselect \"$(CURDIR)/README.org\") \
-			  (setq-local olivetti-body-width 55) \
-			  (setq-local line-spacing '(0.9 . 0.9)) \
-			  (pet/reload-config) \
-			  (pet/reload-config) \
-			  (unless (= olivetti-body-width (default-value 'olivetti-body-width)) \
-			    (push (format \"olivetti-body-width did not reset: %S\" olivetti-body-width) errors)) \
-			  (when (equal line-spacing '(0.9 . 0.9)) \
-			    (push (format \"line-spacing did not reset: %S\" line-spacing) errors)) \
-			  (unless (= (length (alist-get 'fixed-pitch face-remapping-alist)) 2) \
-			    (push (format \"fixed-pitch face remaps stacked: %S\" face-remapping-alist) errors)) \
-			  (when (> (length (alist-get 'fringe face-remapping-alist)) 2) \
-			    (push (format \"fringe face remaps leaked: %S\" face-remapping-alist) errors))) \
 			(let ((md-buf (get-buffer-create \"*check-reload-md*\")) \
 			      (view-buf (get-buffer-create \"*check-reload-md-view*\"))) \
 			  (with-current-buffer md-buf \
-			    (insert \"---\\ntitle: \\\"Test\\\"\\n---\\n\\n# Head \`code\`\\n\\n\`\`\`yaml\\nkey: \\\"val\\\"\\n\`\`\`\\n\") \
+			    (insert \"---\\ntitle: \\\"Test\\\"\\n---\\n\\n# Head \`code\`\\n\\n- Item\\n  continuation\\n- > Quoted\\n\\n> Quote\\n>\\n> - Nested\\n\\n\`\`\`yaml\\nkey: \\\"val\\\"\\n\`\`\`\\n\") \
 			    (markdown-ts-mode) \
 			    (font-lock-ensure) \
+			    (when (treesit-parser-list nil 'markdown) \
+			      (unless (= olivetti-body-width 84) \
+			        (push (format \"first markdown buffer olivetti-body-width: %S\" olivetti-body-width) errors)) \
+			      (olivetti-mode -1) \
+			      (olivetti-mode 1) \
+			      (unless (= olivetti-body-width 84) \
+			        (push (format \"markdown olivetti-body-width after <f9> toggle: %S\" olivetti-body-width) errors))) \
 			    (pet/reload-config) \
 			    (font-lock-ensure) \
 			    (when (treesit-parser-list nil 'markdown) \
@@ -120,29 +114,62 @@ check-reload:
 			      (search-forward \"title:\") \
 			      (unless (eq (get-text-property (match-beginning 0) 'face) 'pet/markdown-frontmatter-key) \
 			        (push (format \"frontmatter clobbered by yaml block: %S\" (get-text-property (match-beginning 0) 'face)) errors)) \
+			      (dolist (spec '((\"# Head\" 3 5) (\"- Item\" 3 5) (\"  continuation\" 3 5) (\"- > Quoted\" 3 7) (\"> Quote\\n\" 3 5) (\">\\n\" 3 4) (\"> - Nested\" 3 7))) \
+			        (goto-char (point-min)) \
+			        (search-forward (car spec)) \
+			        (goto-char (match-beginning 0)) \
+			        (let* ((bol (line-beginning-position)) \
+			               (lp (length (get-text-property bol 'line-prefix))) \
+			               (wp (length (get-text-property bol 'wrap-prefix)))) \
+			          (unless (and (= lp (nth 1 spec)) (= wp (nth 2 spec))) \
+			            (push (format \"gutter mismatch on %S: lp=%S wp=%S (want %S %S)\" (car spec) lp wp (nth 1 spec) (nth 2 spec)) errors)))) \
+			      (goto-char (point-min)) \
 			      (search-forward \"\`code\`\") \
 			      (let ((code-pos (match-beginning 0))) \
-			        (unless (member 'markdown-ts-heading-1 (ensure-list (get-text-property code-pos 'face))) \
-			          (push (format \"code-span padding dropped heading face: %S\" (get-text-property code-pos 'face)) errors)) \
-			        (unless (get-text-property code-pos 'display) \
-			          (push \"code-span padding display property missing\" errors)) \
+			        (when (get-text-property code-pos 'display) \
+			          (push \"backtick unexpectedly hidden in default iA Writer mode\" errors)) \
 			        (markdown-ts-toggle-hide-markup) \
 			        (font-lock-ensure) \
-			        (when (get-text-property code-pos 'display) \
-			          (push \"markdown-ts-toggle-hide-markup did not restore backtick\" errors))) \
-			      (pet/reload-config) \
-			      (when markdown-ts-hide-markup \
-			        (push \"reload overwrote buffer-local markdown-ts-hide-markup toggle\" errors))) \
+			        (unless (and (get-text-property code-pos 'display) \
+			                     (member 'markdown-ts-heading-1 (ensure-list (get-text-property code-pos 'face))) \
+			                     (null line-prefix) (null wrap-prefix) \
+			                     (bound-and-true-p visual-wrap-prefix-mode) \
+			                     (= olivetti-body-width 80)) \
+			          (push (format \"hidden-markup toggle state wrong: lp=%S vw=%S width=%S\" line-prefix (bound-and-true-p visual-wrap-prefix-mode) olivetti-body-width) errors)) \
+			        (pet/reload-config) \
+			        (unless (and markdown-ts-hide-markup (null line-prefix) (= olivetti-body-width 80)) \
+			          (push \"reload overwrote hidden-markup gutter or width\" errors)) \
+			        (markdown-ts-toggle-hide-markup) \
+			        (font-lock-ensure) \
+			        (unless (and (not markdown-ts-hide-markup) (= (length line-prefix) 5) (not (bound-and-true-p visual-wrap-prefix-mode)) (= olivetti-body-width 84)) \
+			          (push \"toggle back to visible markup did not restore gutter\" errors)))) \
+			    (unless (equal cursor-type '(bar . 2)) \
+			      (push (format \"markdown bar cursor missing: %S\" cursor-type) errors)) \
 			    (unless (= (length (alist-get 'fixed-pitch face-remapping-alist)) 2) \
 			      (push (format \"markdown fixed-pitch remaps stacked: %S\" face-remapping-alist) errors))) \
 			  (with-current-buffer view-buf \
 			    (insert \"# Doc\\n\\n\`sym\`\\n\") \
 			    (markdown-ts-view-mode) \
 			    (pet/reload-config) \
-			    (when (or (bound-and-true-p olivetti-mode) (bound-and-true-p variable-pitch-mode) pet/prose-face-remaps) \
+			    (when (or (bound-and-true-p olivetti-mode) (bound-and-true-p variable-pitch-mode) pet/prose-face-remaps line-prefix (not (eq cursor-type t))) \
 			      (push \"markdown-ts-view-mode polluted by prose setup or reload\" errors))) \
 			  (kill-buffer md-buf) \
 			  (kill-buffer view-buf)) \
+			(with-current-buffer (find-file-noselect \"$(CURDIR)/README.org\") \
+			  (setq-local olivetti-body-width 55) \
+			  (setq-local line-spacing '(0.9 . 0.9)) \
+			  (pet/reload-config) \
+			  (pet/reload-config) \
+			  (unless (= olivetti-body-width (default-value 'olivetti-body-width)) \
+			    (push (format \"olivetti-body-width did not reset: %S\" olivetti-body-width) errors)) \
+			  (when (equal line-spacing '(0.9 . 0.9)) \
+			    (push (format \"line-spacing did not reset: %S\" line-spacing) errors)) \
+			  (unless (equal cursor-type '(bar . 2)) \
+			    (push (format \"org bar cursor missing: %S\" cursor-type) errors)) \
+			  (unless (= (length (alist-get 'fixed-pitch face-remapping-alist)) 2) \
+			    (push (format \"fixed-pitch face remaps stacked: %S\" face-remapping-alist) errors)) \
+			  (when (> (length (alist-get 'fringe face-remapping-alist)) 2) \
+			    (push (format \"fringe face remaps leaked: %S\" face-remapping-alist) errors))) \
 			(when errors \
 			  (dolist (e (nreverse errors)) \
 			    (princ (concat \"Reload error: \" e \"\n\"))) \
