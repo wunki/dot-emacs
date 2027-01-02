@@ -125,12 +125,17 @@ code or deletes unused imports on idle pauses."
   :hook ((prog-mode . hl-todo-mode)
          (yaml-ts-mode . hl-todo-mode)))
 
-(use-package rainbow-delimiters
-  :hook ((lisp-mode . rainbow-delimiters-mode)
-         (sly-mrepl-mode . rainbow-delimiters-mode)
-         (emacs-lisp-mode . rainbow-delimiters-mode)
-         (clojure-ts-mode . rainbow-delimiters-mode)
-         (cider-repl-mode . rainbow-delimiters-mode)))
+;; Dim every paren: Paredit keeps them balanced and indentation shows the
+;; structure, so only the pair at point (`show-paren-mode') needs to stand out.
+(use-package paren-face
+  :custom
+  ;; Include braces, which the default leaves out, for Clojure maps and sets.
+  (paren-face-regexp "[][(){}]")
+  :hook ((lisp-mode . paren-face-mode)
+         (sly-mrepl-mode . paren-face-mode)
+         (emacs-lisp-mode . paren-face-mode)
+         (clojure-ts-mode . paren-face-mode)
+         (cider-repl-mode . paren-face-mode)))
 
 ;;; Emacs Lisp
 

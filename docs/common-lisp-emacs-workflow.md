@@ -62,7 +62,7 @@ alignment, and loads `sly-indentation` with SLY:
 In `lisp/pet-editing.el`, `paredit-mode` hooks into `lisp-mode` for structural
 editing (with `M-s` and `M-?` unbound so Consult search and `xref` work inside
 Lisp buffers). The SLY REPL (`sly-mrepl-mode`) uses `electric-pair-local-mode`
-(so it never leaks into `paredit-mode` buffers) and `rainbow-delimiters-mode`,
+(so it never leaks into `paredit-mode` buffers) and `paren-face-mode`,
 leaving `RET` free to submit forms cleanly.
 
 # SLY Editing Mode
