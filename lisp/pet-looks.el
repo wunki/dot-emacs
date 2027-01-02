@@ -95,13 +95,15 @@
                   ;; The fonts of petar.dev.  Both are licensed, so install
                   ;; the OTF files by hand.  Triplicate has small letters for
                   ;; its size, hence 12pt instead of 11pt, and both families
-                  ;; ship only regular and bold.
+                  ;; ship only regular and bold.  Its lines sit close
+                  ;; together, so add space to match the site's code (1.56x).
                   (blog
                    :default-family "Triplicate A Code"
                    :default-height 120
                    :fixed-pitch-family "Triplicate A Code"
                    :variable-pitch-family "Valkyrie A"
-                   :bold-weight bold)
+                   :bold-weight bold
+                   :line-spacing (2 . 3))
                   (t
                    :default-family "Maple Mono Normal"
                    :default-weight regular
