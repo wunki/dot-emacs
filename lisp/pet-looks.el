@@ -94,8 +94,11 @@
                    :default-family "Comic Code Ligatures")
                   (maple
                    :default-family "Maple Mono")
+                  ;; Operator Mono has a tight 1.20x line box; on macOS
+                  ;; CoreText maps `regular' to Book and `medium' to Medium.
                   (operator
-                   :default-family "Operator Mono")
+                   :default-family "Operator Mono"
+                   :line-spacing (2 . 2))
                   (t
                    :default-family "Maple Mono"
                    :default-weight regular
