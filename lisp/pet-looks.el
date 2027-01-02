@@ -13,6 +13,7 @@
 
 (defvar cendre-themes-palette-overrides)
 (defvar fontaine-current-preset)
+(defvar fontaine-presets)
 (defvar ligature-composition-table)
 (defvar pet/after-reload-config-hook)
 (declare-function face-remap-remove-relative "face-remap")
@@ -34,10 +35,10 @@
 ;; Each text font needs its own code size and leading, because fonts differ in
 ;; x-height and built-in line height at the same point size.  Literata (t) has
 ;; a tall built-in ascent, so it only needs space below the line, and 0.80x code
-;; reaches ~81% of its x-height.  Valkyrie (blog) has a tighter line box, so it
-;; needs space on both sides, and Triplicate's small letters need 0.85x.
+;; reaches ~81% of its x-height.  Valkyrie (triplicate) has a tighter line box,
+;; so it needs space on both sides, and Triplicate's small letters need 0.85x.
 (defconst pet/prose-tuning
-  '((blog :heading-family "Valkyrie A" :code-scale 0.85 :leading (0.10 . 0.22))
+  '((triplicate :heading-family "Valkyrie A" :code-scale 0.85 :leading (0.10 . 0.22))
     (t :heading-family "Inter" :code-scale 0.80 :leading (0.0 . 0.10)))
   "Prose settings per Fontaine preset; t applies to presets not listed.")
 
@@ -56,10 +57,13 @@
   "Apply the active or saved Fontaine preset on graphical FRAME."
   (when (display-graphic-p frame)
     (with-selected-frame frame
-      (fontaine-set-preset
-       (or (bound-and-true-p fontaine-current-preset)
-           (fontaine-restore-latest-preset)
-           'ibm))
+      (let* ((candidates (list (bound-and-true-p fontaine-current-preset)
+                               (fontaine-restore-latest-preset)
+                               'triplicate))
+             (preset (seq-find (lambda (p)
+                                 (and p (not (eq p t)) (assq p fontaine-presets)))
+                               candidates)))
+        (fontaine-set-preset preset))
       (fontaine-mode 1))
     (remove-hook 'after-make-frame-functions #'pet/setup-fontaine-for-frame)))
 
@@ -68,52 +72,35 @@
   :init
   (setq-default text-scale-remap-header-line t)
   (setq-default fontaine-presets
-                '((regular)
-                  (ibm
-                   :default-family "IBM Plex Mono")
-                  (jetbrains
-                   :default-family "JetBrains Mono")
-                  (go
-                   :default-family "GoMono Nerd Font"
-                   :line-spacing (3 . 3))
-                  (source-code-pro
-                   :default-family "Source Code Pro"
-                   :line-spacing (3 . 3))
-                  (space
-                   :default-family "Space Mono")
-                  (comic
-                   :default-family "Comic Code Ligatures")
-                  (martian
-                   :default-family "Martian Mono"
-                   :default-weight light
-                   :default-width semi-condensed)
-                  (argon
-                   :default-family "Monaspace Argon"
-                   :line-spacing (3 . 3))
-                  (intel
-                   :default-family "Intel One Mono")
-                  (maple
-                   :default-family "Maple Mono")
-                  ;; The fonts of petar.dev.  Both are licensed, so install
+                '(;; The fonts of petar.dev.  Both are licensed, so install
                   ;; the OTF files by hand.  Triplicate has small letters for
                   ;; its size, hence 12pt instead of 11pt, and both families
                   ;; ship only regular and bold.  Its lines sit close
                   ;; together, so add space to match the site's code (1.56x).
-                  (blog
+                  (triplicate
                    :default-family "Triplicate A Code"
                    :default-height 120
                    :fixed-pitch-family "Triplicate A Code"
                    :variable-pitch-family "Valkyrie A"
                    :bold-weight bold
                    :line-spacing (2 . 3))
+                  ;; TX-02 ships only regular and bold, with a tight 1.20x line
+                  ;; box, so use true bold and extra line spacing.
+                  (tx-02
+                   :default-family "TX-02"
+                   :bold-weight bold
+                   :line-spacing (2 . 2))
+                  (comic
+                   :default-family "Comic Code Ligatures")
+                  (maple
+                   :default-family "Maple Mono")
                   (t
-                   :default-family "Maple Mono Normal"
+                   :default-family "Maple Mono"
                    :default-weight regular
                    :default-height 110
                    ;; Use `IBM Plex Mono' for `fixed-pitch' (clean 1.30x line
-                   ;; box, matching the default `ibm' preset) at 1.0x for
-                   ;; non-prose buffers; `pet/prose-mode-setup' scales it down
-                   ;; by `pet/prose-tuning' inside prose buffers.
+                   ;; box) at 1.0x for non-prose buffers; `pet/prose-mode-setup'
+                   ;; scales it down by `pet/prose-tuning' inside prose buffers.
                    :fixed-pitch-family "IBM Plex Mono"
                    :fixed-pitch-weight nil
                    :fixed-pitch-height 1.0
