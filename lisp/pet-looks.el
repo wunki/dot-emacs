@@ -31,8 +31,22 @@
 (defconst pet/cendre-repository "https://github.com/wunki/cendre-themes.git"
   "Fallback Git repository for `cendre-themes' when no local checkout exists.")
 
-(defconst pet/heading-font-family "Inter"
-  "Sans-serif font family for prose document titles and headings.")
+;; Each text font needs its own code size and leading, because fonts differ in
+;; x-height and built-in line height at the same point size.  Literata (t) has
+;; a tall built-in ascent, so it only needs space below the line, and 0.80x code
+;; reaches ~81% of its x-height.  Valkyrie (blog) has a tighter line box, so it
+;; needs space on both sides, and Triplicate's small letters need 0.85x.
+(defconst pet/prose-tuning
+  '((blog :heading-family "Valkyrie A" :code-scale 0.85 :leading (0.10 . 0.22))
+    (t :heading-family "Inter" :code-scale 0.80 :leading (0.0 . 0.10)))
+  "Prose settings per Fontaine preset; t applies to presets not listed.")
+
+(defun pet/prose-tuning (key)
+  "Return the prose setting KEY for the current Fontaine preset."
+  (plist-get (alist-get (bound-and-true-p fontaine-current-preset)
+                        pet/prose-tuning
+                        (alist-get t pet/prose-tuning))
+             key))
 
 ;;; Fonts (Fontaine)
 
@@ -78,6 +92,16 @@
                    :line-spacing (3 . 3))
                   (intel
                    :default-family "Intel One Mono")
+                  ;; The fonts of petar.dev.  Both are licensed, so install
+                  ;; the OTF files by hand.  Triplicate has small letters for
+                  ;; its size, hence 12pt instead of 11pt, and both families
+                  ;; ship only regular and bold.
+                  (blog
+                   :default-family "Triplicate A Code"
+                   :default-height 120
+                   :fixed-pitch-family "Triplicate A Code"
+                   :variable-pitch-family "Valkyrie A"
+                   :bold-weight bold)
                   (t
                    :default-family "Maple Mono Normal"
                    :default-weight regular
@@ -85,7 +109,7 @@
                    ;; Use `IBM Plex Mono' for `fixed-pitch' (clean 1.30x line
                    ;; box, matching the default `ibm' preset) at 1.0x for
                    ;; non-prose buffers; `pet/prose-mode-setup' scales it down
-                   ;; to 0.80x relative to 1.35x Literata inside prose buffers.
+                   ;; by `pet/prose-tuning' inside prose buffers.
                    :fixed-pitch-family "IBM Plex Mono"
                    :fixed-pitch-weight nil
                    :fixed-pitch-height 1.0
@@ -121,22 +145,19 @@ height so proportions hold across font scaling and daemon TTY reloads."
 
 (defun pet/apply-prose-buffer-style ()
   "Apply buffer-local prose leading and face remaps idempotently."
-  ;; Literata ships a tall built-in ascent (1.49x natural line box), so add
-  ;; relative bottom leading only (~1.60x total) to balance whitespace above
-  ;; caps and below the baseline while scaling cleanly with font size.
-  (setq-local line-spacing '(0.0 . 0.10))
+  ;; Relative leading (~1.60x total) scales cleanly with font size.
+  (setq-local line-spacing (pet/prose-tuning :leading))
   ;; Clear prior remaps so reloading config never stacks relative scaling.
   (mapc #'face-remap-remove-relative pet/prose-face-remaps)
   ;; `variable-pitch-mode' remaps `default' to `variable-pitch' (1.35x), so
   ;; relative `:height' values in prose buffers multiply from 1.35x.  Scale
-  ;; `fixed-pitch' to 0.80x (~11.9pt, ~81% of Literata's x-height) so inline
-  ;; code and fenced blocks sit quietly inside prose, and use Literata's true
-  ;; Bold cut since Fontaine sets global `bold' to `medium' for code.
+  ;; `fixed-pitch' down so inline code and fenced blocks sit quietly inside
+  ;; prose, and use the true Bold cut since most presets set `bold' to `medium'.
   ;; Keep `markdown-ts-code-span' `:box' buffer-local so `markdown-ts-view-mode'
   ;; (used by Eglot/eldoc-box on a dimmed popup surface) stays untouched.
   (setq pet/prose-face-remaps
         (delq nil
-              (list (face-remap-add-relative 'fixed-pitch :height 0.80)
+              (list (face-remap-add-relative 'fixed-pitch :height (pet/prose-tuning :code-scale))
                     (face-remap-add-relative 'bold :weight 'bold)
                     (when (derived-mode-p 'markdown-ts-mode)
                       (when-let* ((box (pet/prose-code-box 'markdown-ts-code-span)))
@@ -152,7 +173,7 @@ height so proportions hold across font scaling and daemon TTY reloads."
     (olivetti-mode 1))
   (pet/apply-prose-buffer-style))
 
-(defun pet/refresh-prose-buffers ()
+(defun pet/refresh-prose-buffers (&rest _)
   "Reapply prose typography and face tweaks to open prose buffers."
   (pet/apply-prose-face-tweaks)
   (dolist (buf (buffer-list))
@@ -196,7 +217,17 @@ height so proportions hold across font scaling and daemon TTY reloads."
                           :foreground 'unspecified
                           :background 'unspecified)))
   (when (facep 'org-document-title)
-    (set-face-attribute 'org-document-title nil :family pet/heading-font-family))
+    (set-face-attribute 'org-document-title nil
+                        :family (pet/prose-tuning :heading-family)))
+  (dolist (face '(modus-themes-heading-0
+                  modus-themes-heading-1
+                  modus-themes-heading-2
+                  modus-themes-heading-3
+                  modus-themes-heading-4
+                  modus-themes-heading-5
+                  modus-themes-heading-6))
+    (when (facep face)
+      (set-face-attribute face nil :family (pet/prose-tuning :heading-family))))
   (dolist (face '(org-meta-line org-document-info-keyword))
     (when (facep face)
       (set-face-attribute face nil :height 0.85)))
@@ -229,24 +260,9 @@ height so proportions hold across font scaling and daemon TTY reloads."
         (when (buffer-local-value 'olivetti-mode (window-buffer win))
           (olivetti-set-window win))))))
 
-(defun pet/apply-prose-typography (theme &rest _)
-  "Apply sans-serif heading family and prose face tweaks after THEME loads."
-  (when (or (memq theme '(cendre cendre-medium cendre-soft))
-            (string-prefix-p "modus-" (symbol-name theme)))
-    (dolist (face '(modus-themes-heading-0
-                    modus-themes-heading-1
-                    modus-themes-heading-2
-                    modus-themes-heading-3
-                    modus-themes-heading-4
-                    modus-themes-heading-5
-                    modus-themes-heading-6))
-      (when (facep face)
-        (set-face-attribute face nil :family pet/heading-font-family))))
-  (pet/refresh-prose-buffers))
-
 (advice-add 'load-theme :before #'pet/disable-enabled-themes)
 (advice-add 'global-text-scale-adjust :after #'pet/refresh-prose-scale)
-(add-hook 'enable-theme-functions #'pet/apply-prose-typography)
+(add-hook 'enable-theme-functions #'pet/refresh-prose-buffers)
 ;; Also re-syncs prose face boxes on a daemon's first graphical frame, since
 ;; `pet/setup-fontaine-for-frame' applies the Fontaine preset there.
 (add-hook 'fontaine-set-preset-hook #'pet/refresh-prose-scale)
