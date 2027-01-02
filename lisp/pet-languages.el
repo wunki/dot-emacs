@@ -240,12 +240,26 @@ code or deletes unused imports on idle pauses."
   :defer t
   :preface
   (defun pet/html-setup ()
-    "Turn off Flymake in `mhtml-ts-mode', whose only checker is `tidy'."
-    ;; `tidy' reads template tags such as `{% if %}' as broken HTML, and the
-    ;; 2006 version shipped with macOS also rejects HTML5 tags like `<main>',
-    ;; so nearly every line ends up underlined.
+    "Turn off Flymake in HTML buffers, which have no useful checker."
+    ;; `mhtml-ts-mode' only offers `tidy', which reads template tags such as
+    ;; `{% if %}' as broken HTML.  The 2006 version shipped with macOS also
+    ;; rejects HTML5 tags like `<main>', so nearly every line ends up
+    ;; underlined.  `web-mode' has no checker at all.
     (flymake-mode -1))
   :hook (mhtml-ts-mode . pet/html-setup))
+
+;; Understands template tags inside HTML.  Plain HTML stays in `mhtml-ts-mode';
+;; a project opts in through `auto-mode-alist' in its `.dir-locals.el'.
+(use-package web-mode
+  :defer t
+  :custom
+  ;; The `django' engine also covers Tera (Zola) and Jinja.  Set it here
+  ;; because `web-mode' picks an engine before directory-local variables apply.
+  (web-mode-engines-alist '(("django" . "\\.html\\'")))
+  ;; Indent `<script>' and `<style>' contents one level, like other elements.
+  (web-mode-script-padding 4)
+  (web-mode-style-padding 4)
+  :hook (web-mode . pet/html-setup))
 
 ;;; Shell and SQL
 
