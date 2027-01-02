@@ -93,11 +93,8 @@
                    :default-family "Comic Code Ligatures")
                   (maple
                    :default-family "Maple Mono")
-                  (operator
-                   :default-family "Operator Mono"
-                   :default-weight semilight
-                   :bold-weight regular
-                   :line-spacing (2 . 2))
+                  (victor
+                   :default-family "Victor Mono")
                   (t
                    :default-family "Maple Mono"
                    :default-weight regular
