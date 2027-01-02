@@ -322,8 +322,9 @@ height so proportions hold across font scaling and daemon TTY reloads."
    '((bg-region bg-lavender)
      (fg-region unspecified))))
 
-;; Editorial prose palette overrides for Cendre: bright parchment titles/H1s,
-;; warm wood-fire subheadings, terracotta links, and recessed code surfaces.
+;; Personal prose colors that differ from Cendre's own design, so they live here
+;; and not in the theme: bright parchment titles/H1s, warm wood-fire subheadings,
+;; terracotta links, and recessed code surfaces.
 (setq cendre-themes-palette-overrides
       '((fg-heading-0 cendre-fg)
         (fg-heading-1 cendre-fg)
@@ -334,16 +335,8 @@ height so proportions hold across font scaling and daemon TTY reloads."
         (fg-prose-block-delimiter cendre-comment)
         (bg-prose-code cendre-bg1)
         (bg-prose-verbatim cendre-bg1)
-        ;; Parens are dimmed (`paren-face'), so give the matching pair at point
-        ;; a background that is easy to find.
-        (bg-paren-match cendre-bg3)
         (fg-link cendre-cinder)
         (underline-link cendre-cinder)))
-
-;; Lisp `:keywords' share the builtin face.  In bold they outshine the function
-;; names around them, so keep their color but drop the weight.
-(custom-set-faces
- '(font-lock-builtin-face ((t (:weight normal)))))
 
 (defun pet/load-cendre-themes ()
   "Load `cendre-themes' from `pet/cendre-directory' if present, else GitHub.
