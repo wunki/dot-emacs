@@ -92,6 +92,8 @@
                    :line-spacing (3 . 3))
                   (intel
                    :default-family "Intel One Mono")
+                  (maple
+                   :default-family "Maple Mono")
                   ;; The fonts of petar.dev.  Both are licensed, so install
                   ;; the OTF files by hand.  Triplicate has small letters for
                   ;; its size, hence 12pt instead of 11pt, and both families
