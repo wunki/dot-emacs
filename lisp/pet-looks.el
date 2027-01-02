@@ -94,6 +94,8 @@
                    :default-family "Comic Code Ligatures")
                   (maple
                    :default-family "Maple Mono")
+                  (operator
+                   :default-family "Operator Mono")
                   (t
                    :default-family "Maple Mono"
                    :default-weight regular
