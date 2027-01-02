@@ -2,8 +2,8 @@
 ;;; Commentary:
 ;;
 ;; Tree-sitter defaults, Eglot LSP with safe explicit format-on-save, Flymake,
-;; Eldoc, Dape debugging, language modes (Elisp, Go, Clojure, Fish, SQL,
-;; Markdown, JSONC), and gptel AI integration.
+;; Eldoc, Dape debugging, language modes (Elisp, Go, Clojure, HTML, Fish,
+;; SQL, Markdown, JSONC), and gptel AI integration.
 ;;
 ;;; Code:
 
@@ -232,6 +232,20 @@ code or deletes unused imports on idle pauses."
   (cider-font-lock-dynamically nil)
   :bind (:map cider-repl-mode-map
               ("C-c C-l" . cider-repl-clear-buffer)))
+
+;;; HTML
+
+(use-package mhtml-ts-mode
+  :ensure nil
+  :defer t
+  :preface
+  (defun pet/html-setup ()
+    "Turn off Flymake in `mhtml-ts-mode', whose only checker is `tidy'."
+    ;; `tidy' reads template tags such as `{% if %}' as broken HTML, and the
+    ;; 2006 version shipped with macOS also rejects HTML5 tags like `<main>',
+    ;; so nearly every line ends up underlined.
+    (flymake-mode -1))
+  :hook (mhtml-ts-mode . pet/html-setup))
 
 ;;; Shell and SQL
 
