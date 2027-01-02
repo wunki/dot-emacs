@@ -93,10 +93,14 @@
                    :default-family "Comic Code Ligatures")
                   (maple
                    :default-family "Maple Mono")
-                  ;; Operator Mono has a tight 1.20x line box; on macOS
-                  ;; CoreText maps `regular' to Book and `medium' to Medium.
+                  ;; Operator Mono encodes Bold at OS/2 weight 400 (CoreText
+                  ;; 0.0), so `regular' picks Bold.  Use `semilight' for the
+                  ;; Book/Light cut and `regular' for Bold, with extra spacing
+                  ;; for its tight 1.20x line box.
                   (operator
                    :default-family "Operator Mono"
+                   :default-weight semilight
+                   :bold-weight regular
                    :line-spacing (2 . 2))
                   (t
                    :default-family "Maple Mono"
