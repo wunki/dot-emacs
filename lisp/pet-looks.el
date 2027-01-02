@@ -175,12 +175,12 @@ height so proportions hold across font scaling and daemon TTY reloads."
   (mapc #'disable-theme custom-enabled-themes))
 
 (defface pet/markdown-frontmatter-key
-  '((t :inherit (fixed-pitch font-lock-comment-face) :slant normal :height 0.85))
+  '((t :inherit (fixed-pitch font-lock-comment-face) :slant normal))
   "Face for Markdown frontmatter delimiters and keys."
   :group 'faces)
 
 (defface pet/markdown-frontmatter-value
-  '((t :inherit (fixed-pitch shadow) :height 0.85))
+  '((t :inherit (fixed-pitch shadow)))
   "Face for Markdown frontmatter values."
   :group 'faces)
 
