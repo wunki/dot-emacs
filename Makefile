@@ -103,6 +103,46 @@ check-reload:
 			    (push (format \"fixed-pitch face remaps stacked: %S\" face-remapping-alist) errors)) \
 			  (when (> (length (alist-get 'fringe face-remapping-alist)) 2) \
 			    (push (format \"fringe face remaps leaked: %S\" face-remapping-alist) errors))) \
+			(let ((md-buf (get-buffer-create \"*check-reload-md*\")) \
+			      (view-buf (get-buffer-create \"*check-reload-md-view*\"))) \
+			  (with-current-buffer md-buf \
+			    (insert \"---\\ntitle: \\\"Test\\\"\\n---\\n\\n# Head \`code\`\\n\\n\`\`\`yaml\\nkey: \\\"val\\\"\\n\`\`\`\\n\") \
+			    (markdown-ts-mode) \
+			    (font-lock-ensure) \
+			    (pet/reload-config) \
+			    (font-lock-ensure) \
+			    (when (treesit-parser-list nil 'markdown) \
+			      (let ((n (length (seq-filter (lambda (r) (eq (treesit-font-lock-setting-feature r) 'pet-polish)) \
+			                                   treesit-font-lock-settings)))) \
+			        (unless (= n 2) \
+			          (push (format \"markdown pet-polish rules duplicated: %d\" n) errors))) \
+			      (goto-char (point-min)) \
+			      (search-forward \"title:\") \
+			      (unless (eq (get-text-property (match-beginning 0) 'face) 'pet/markdown-frontmatter-key) \
+			        (push (format \"frontmatter clobbered by yaml block: %S\" (get-text-property (match-beginning 0) 'face)) errors)) \
+			      (search-forward \"\`code\`\") \
+			      (let ((code-pos (match-beginning 0))) \
+			        (unless (member 'markdown-ts-heading-1 (ensure-list (get-text-property code-pos 'face))) \
+			          (push (format \"code-span padding dropped heading face: %S\" (get-text-property code-pos 'face)) errors)) \
+			        (unless (get-text-property code-pos 'display) \
+			          (push \"code-span padding display property missing\" errors)) \
+			        (markdown-ts-toggle-hide-markup) \
+			        (font-lock-ensure) \
+			        (when (get-text-property code-pos 'display) \
+			          (push \"markdown-ts-toggle-hide-markup did not restore backtick\" errors))) \
+			      (pet/reload-config) \
+			      (when markdown-ts-hide-markup \
+			        (push \"reload overwrote buffer-local markdown-ts-hide-markup toggle\" errors))) \
+			    (unless (= (length (alist-get 'fixed-pitch face-remapping-alist)) 2) \
+			      (push (format \"markdown fixed-pitch remaps stacked: %S\" face-remapping-alist) errors))) \
+			  (with-current-buffer view-buf \
+			    (insert \"# Doc\\n\\n\`sym\`\\n\") \
+			    (markdown-ts-view-mode) \
+			    (pet/reload-config) \
+			    (when (or (bound-and-true-p olivetti-mode) (bound-and-true-p variable-pitch-mode) pet/prose-face-remaps) \
+			      (push \"markdown-ts-view-mode polluted by prose setup or reload\" errors))) \
+			  (kill-buffer md-buf) \
+			  (kill-buffer view-buf)) \
 			(when errors \
 			  (dolist (e (nreverse errors)) \
 			    (princ (concat \"Reload error: \" e \"\n\"))) \

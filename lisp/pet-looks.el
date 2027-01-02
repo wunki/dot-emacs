@@ -102,6 +102,23 @@
 (defvar-local pet/prose-face-remaps nil
   "Face-remap cookies installed by `pet/apply-prose-buffer-style'.")
 
+(defun pet/prose-code-box (face)
+  "Return the vertical padding `:box' plist for inline code FACE, or nil.
+Carves top and bottom margin in the page background color so stacked pills
+never touch across lines, scaled from a live graphical frame's character
+height so proportions hold across font scaling and daemon TTY reloads."
+  (when-let* ((frame (or (and (display-graphic-p) (selected-frame))
+                         (seq-find #'display-graphic-p (frame-list))))
+              (bg (face-background 'default frame t))
+              ((and (stringp bg) (not (string-prefix-p "unspecified" bg))))
+              ((facep face))
+              (fbg (face-background face frame t))
+              ((and (stringp fbg) (not (string-prefix-p "unspecified" fbg)))))
+    (let ((char-h (frame-char-height frame)))
+      `(:line-width (,(max 1 (round (* char-h 0.06)))
+                     . ,(- (max 2 (round (* char-h 0.16)))))
+        :color ,bg))))
+
 (defun pet/apply-prose-buffer-style ()
   "Apply buffer-local prose leading and face remaps idempotently."
   ;; Literata ships a tall built-in ascent (1.49x natural line box), so add
@@ -115,9 +132,15 @@
   ;; `fixed-pitch' to 0.80x (~11.9pt, ~81% of Literata's x-height) so inline
   ;; code and fenced blocks sit quietly inside prose, and use Literata's true
   ;; Bold cut since Fontaine sets global `bold' to `medium' for code.
+  ;; Keep `markdown-ts-code-span' `:box' buffer-local so `markdown-ts-view-mode'
+  ;; (used by Eglot/eldoc-box on a dimmed popup surface) stays untouched.
   (setq pet/prose-face-remaps
-        (list (face-remap-add-relative 'fixed-pitch :height 0.80)
-              (face-remap-add-relative 'bold :weight 'bold))))
+        (delq nil
+              (list (face-remap-add-relative 'fixed-pitch :height 0.80)
+                    (face-remap-add-relative 'bold :weight 'bold)
+                    (when (derived-mode-p 'markdown-ts-mode)
+                      (when-let* ((box (pet/prose-code-box 'markdown-ts-code-span)))
+                        (face-remap-add-relative 'markdown-ts-code-span :box box)))))))
 
 (defun pet/prose-mode-setup ()
   "Enable editorial reading typography in prose buffers."
@@ -135,7 +158,8 @@
   (dolist (buf (buffer-list))
     (unless (string-prefix-p " " (buffer-name buf))
       (with-current-buffer buf
-        (when (derived-mode-p 'org-mode 'markdown-ts-mode)
+        (when (and (derived-mode-p 'org-mode 'markdown-ts-mode)
+                   (not (derived-mode-p 'markdown-ts-view-mode)))
           (pet/apply-prose-buffer-style))))))
 
 ;; Use book-serif typography and a centered column only in prose modes, leaving
@@ -150,12 +174,26 @@
   "Disable active themes before a new theme is loaded."
   (mapc #'disable-theme custom-enabled-themes))
 
+(defface pet/markdown-frontmatter-key
+  '((t :inherit (fixed-pitch font-lock-comment-face) :slant normal :height 0.85))
+  "Face for Markdown frontmatter delimiters and keys."
+  :group 'faces)
+
+(defface pet/markdown-frontmatter-value
+  '((t :inherit (fixed-pitch shadow) :height 0.85))
+  "Face for Markdown frontmatter values."
+  :group 'faces)
+
 (defun pet/apply-prose-face-tweaks ()
   "Refine Org and Markdown prose faces after a theme or mode loads."
-  (dolist (face '(org-quote org-verse))
+  ;; Inherit `italic' only (not `variable-pitch'): `variable-pitch-mode'
+  ;; already remaps `default' to 1.35x Literata, so inheriting `variable-pitch'
+  ;; again would square its height to 1.82x.
+  (dolist (face '(org-quote org-verse markdown-ts-block-quote))
     (when (facep face)
       (set-face-attribute face nil
-                          :inherit '(variable-pitch italic)
+                          :inherit 'italic
+                          :foreground 'unspecified
                           :background 'unspecified)))
   (when (facep 'org-document-title)
     (set-face-attribute 'org-document-title nil :family pet/heading-font-family))
@@ -175,30 +213,17 @@
         (set-face-attribute 'org-modern-tag nil :foreground fg))
       (when (and (stringp tag-bg) (not (string-prefix-p "unspecified" tag-bg)))
         (set-face-attribute 'org-modern-tag nil :background tag-bg))))
-  ;; Carve top and bottom margin out of inline code backgrounds in the page
-  ;; color so stacked pills never touch across lines, scaled from a graphical
-  ;; frame's `frame-char-height' so proportions hold across font scaling and
-  ;; daemon terminal reloads never overwrite GUI `:box' attributes.
-  (when-let* ((frame (or (and (display-graphic-p) (selected-frame))
-                         (seq-find #'display-graphic-p (frame-list)))))
-    (let* ((bg (face-background 'default frame t))
-           (box (when (and (stringp bg) (not (string-prefix-p "unspecified" bg)))
-                  (let ((char-h (frame-char-height frame)))
-                    `(:line-width (,(max 1 (round (* char-h 0.06)))
-                                   . ,(- (max 2 (round (* char-h 0.16)))))
-                      :color ,bg)))))
-      (dolist (face '(org-code org-verbatim markdown-ts-code-span))
-        (when (facep face)
-          (let ((fbg (face-background face frame t)))
-            (set-face-attribute
-             face nil :box (and box (stringp fbg)
-                                (not (string-prefix-p "unspecified" fbg))
-                                box))))))))
+  (when (or (display-graphic-p)
+            (seq-some #'display-graphic-p (frame-list)))
+    (dolist (face '(org-code org-verbatim))
+      (when (facep face)
+        (set-face-attribute face nil :box (pet/prose-code-box face))))))
 
 (defun pet/refresh-prose-scale (&rest _)
   "Re-sync prose inline-code boxes and Olivetti widths after font scaling."
-  (when (display-graphic-p)
-    (pet/apply-prose-face-tweaks)
+  (when (or (display-graphic-p)
+            (seq-some #'display-graphic-p (frame-list)))
+    (pet/refresh-prose-buffers)
     (when (fboundp 'olivetti-set-window)
       (dolist (win (window-list nil 'no-minibuf))
         (when (buffer-local-value 'olivetti-mode (window-buffer win))
@@ -212,10 +237,12 @@
                     modus-themes-heading-1
                     modus-themes-heading-2
                     modus-themes-heading-3
-                    modus-themes-heading-4))
+                    modus-themes-heading-4
+                    modus-themes-heading-5
+                    modus-themes-heading-6))
       (when (facep face)
         (set-face-attribute face nil :family pet/heading-font-family))))
-  (pet/apply-prose-face-tweaks))
+  (pet/refresh-prose-buffers))
 
 (advice-add 'load-theme :before #'pet/disable-enabled-themes)
 (advice-add 'global-text-scale-adjust :after #'pet/refresh-prose-scale)
@@ -249,6 +276,8 @@
      (2 . (medium 1.22))
      (3 . (medium 1.08))
      (4 . (medium 1.0))
+     (5 . (medium 1.0))
+     (6 . (medium 1.0))
      (agenda-structure . (medium 1.3))
      (agenda-date . (medium 1.12))
      (t . t)))

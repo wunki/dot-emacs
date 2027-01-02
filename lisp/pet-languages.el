@@ -3,7 +3,7 @@
 ;;
 ;; Tree-sitter defaults, Eglot LSP with safe explicit format-on-save, Flymake,
 ;; Eldoc, Dape debugging, language modes (Elisp, Go, Clojure, HTML, Fish,
-;; SQL, Markdown, JSONC), and gptel AI integration.
+;; SQL, JSONC), and gptel AI integration.
 ;;
 ;;; Code:
 
@@ -35,18 +35,11 @@
         treesit-enabled-modes t)
 
 ;; Emacs 31 maps `.json', `.toml', `.lua', `.yml'/`.yaml', and `Dockerfile'
-;; automatically via `treesit-enabled-modes'.  Register only what needs
-;; explicit wiring: `.jsonc' and `markdown-ts-mode' (so `elpa/markdown-mode'
-;; pulled in by Forge does not claim Markdown files, and so Eglot can autoload
-;; `markdown-ts-view-mode' for hover docs).
+;; automatically via `treesit-enabled-modes'.  Register `.jsonc' explicitly;
+;; `markdown-ts-mode' lives alongside Org and Olivetti in `pet-notes'.
 (use-package json-ts-mode
   :ensure nil
   :mode "\\.jsonc\\'")
-
-(use-package markdown-ts-mode
-  :ensure nil
-  :commands (markdown-ts-mode markdown-ts-view-mode)
-  :mode ("\\.md\\'" "\\.markdown\\'"))
 
 ;;; Language Server Protocol (Eglot) and debugging (Dape)
 

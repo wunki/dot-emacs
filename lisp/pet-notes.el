@@ -1,18 +1,23 @@
-;;; pet-notes.el --- note taking with Org mode and Denote -*- lexical-binding: t -*-
+;;; pet-notes.el --- note taking with Org mode, Markdown, and Denote -*- lexical-binding: t -*-
 ;;; Commentary:
 ;;
 ;; Personal knowledge and journal notes use Denote under `pet/notes-directory'.
 ;; Project development logs remain regular NOTES.org files in their projects.
+;; Markdown files share the same editorial writing setup via `markdown-ts-mode'.
 ;;
 ;;; Code:
 
+(require 'treesit)
 (require 'use-package)
 
+(defvar markdown-ts-hide-markup)
 (defvar org-hide-emphasis-markers)
 (defvar org-modern-mode)
 (defvar olivetti-body-width)
 (defvar pet/after-reload-config-hook)
 (defvar project-prefix-map)
+(declare-function markdown-ts--apply-ellipsis "markdown-ts-mode")
+(declare-function markdown-ts--set-hide-markup "markdown-ts-mode")
 (declare-function olivetti-set-window "olivetti")
 (declare-function org-end-of-subtree "org")
 (declare-function org-modern-mode "org-modern")
@@ -112,8 +117,8 @@
   (org-src-fontify-natively t)
   (org-src-tab-acts-natively t))
 
-(defconst pet/org-code-padding '(space :relative-width 0.55)
-  "Horizontal inner padding replacing hidden Org verbatim and code markers.")
+(defconst pet/prose-code-padding '(space :relative-width 0.55)
+  "Horizontal inner padding replacing hidden inline-code markers in prose.")
 
 (defun pet/org-pad-inline-code (limit)
   "Replace hidden `=' and `~' emphasis markers with padded pills up to LIMIT."
@@ -135,7 +140,7 @@
                        (eq (get-text-property close-pos 'invisible) t)
                        (memq (if (eq open-char ?=) 'org-verbatim 'org-code)
                              (ensure-list inner-face)))
-              (let ((props `(invisible nil display ,pet/org-code-padding
+              (let ((props `(invisible nil display ,pet/prose-code-padding
                              face ,inner-face)))
                 (add-text-properties pos (1+ pos) props)
                 (add-text-properties close-pos end props)))
@@ -316,6 +321,161 @@
   (with-eval-after-load 'denote
     (consult-denote-mode 1)))
 
+;;; Markdown
+
+;; Tree-sitter `@capture' names reject `/', so these font-lock handlers use a
+;; `pet-markdown--' prefix.
+(defun pet-markdown--fontify-frontmatter (node override start end &rest _)
+  "Render YAML or TOML frontmatter NODE in compact muted monospace.
+OVERRIDE, START, and END follow `treesit-fontify-with-override'."
+  (let ((node-beg (treesit-node-start node))
+        (node-end (treesit-node-end node)))
+    (treesit-fontify-with-override
+     node-beg node-end 'pet/markdown-frontmatter-value override start end)
+    (save-excursion
+      (save-match-data
+        (goto-char (max start node-beg))
+        (beginning-of-line)
+        (let ((limit (min end node-end)))
+          (while (< (point) limit)
+            (cond
+             ((looking-at
+               "^[ \t]*\\(?:---\\|\\+\\+\\+\\|\\.\\.\\.\\|\\[\\[?[^]\n]+\\]\\]?\\)[ \t]*$")
+              (treesit-fontify-with-override
+               (point) (line-end-position)
+               'pet/markdown-frontmatter-key override start end))
+             ((looking-at "^[ \t]*[[:alnum:]_.-]+[ \t]*[:=]")
+              (treesit-fontify-with-override
+               (point) (match-end 0)
+               'pet/markdown-frontmatter-key override start end)))
+            (forward-line 1)))))))
+
+(defun pet-markdown--pad-code-span (node _override _start _end &rest _)
+  "Replace hidden inline-code backtick NODE with horizontal pill padding."
+  (when markdown-ts-hide-markup
+    (let* ((beg (treesit-node-start node))
+           (end (treesit-node-end node))
+           (face (or (remq 'markdown-ts-delimiter
+                           (ensure-list (get-text-property beg 'face)))
+                     'markdown-ts-code-span)))
+      (add-text-properties
+       beg end
+       `(invisible nil display ,pet/prose-code-padding face ,face)))))
+
+(defun pet-markdown--fence-line-start (delim)
+  "Return the start position for styling fenced code block delimiter DELIM.
+Starts at the beginning of the line when only whitespace precedes DELIM,
+or at DELIM itself to avoid clobbering list or blockquote markers."
+  (let ((dstart (treesit-node-start delim))
+        (bol (line-beginning-position)))
+    (if (string-blank-p (buffer-substring-no-properties bol dstart))
+        bol
+      dstart)))
+
+(defun pet-markdown--pad-code-block (node _override _start _end &rest _)
+  "Balance recessed fenced code block NODE padding when markup is hidden."
+  (when markdown-ts-hide-markup
+    (let* ((delims (seq-filter
+                    (lambda (child)
+                      (equal (treesit-node-type child)
+                             "fenced_code_block_delimiter"))
+                    (treesit-node-children node)))
+           (open-delim (car delims))
+           (close-delim (cadr delims))
+           (lang-node (treesit-search-subtree node "\\`language\\'" nil nil 2)))
+      (save-excursion
+        (when open-delim
+          (goto-char (treesit-node-start open-delim))
+          (let* ((beg (pet-markdown--fence-line-start open-delim))
+                 (eol (line-end-position))
+                 (nl (min (1+ eol) (point-max))))
+            (put-text-property beg nl 'face 'markdown-ts-code-block-markup-hidden)
+            (if lang-node
+                (let ((lbeg (treesit-node-start lang-node))
+                      (lend (treesit-node-end lang-node)))
+                  (put-text-property lbeg lend 'invisible nil)
+                  (put-text-property lbeg lend 'face 'markdown-ts-language-keyword)
+                  (when (< eol (point-max))
+                    (put-text-property eol nl 'line-height '(nil . 1.26))))
+              (add-face-text-property beg nl '(:height 0.55))
+              (when (< eol (point-max))
+                (put-text-property eol nl 'line-height '((nil . 1.0) (nil . 1.0)))))))
+        (when close-delim
+          (goto-char (treesit-node-start close-delim))
+          (let* ((beg (pet-markdown--fence-line-start close-delim))
+                 (eol (line-end-position))
+                 (nl (min (1+ eol) (point-max))))
+            (put-text-property beg nl 'face 'markdown-ts-code-block-markup-hidden)
+            (add-face-text-property beg nl '(:height 0.55))
+            (when (< eol (point-max))
+              (put-text-property eol nl 'line-height '((nil . 1.0) (nil . 1.0))))))))))
+
+(defun pet/markdown-polish-rules ()
+  "Return Tree-sitter font-lock rules polishing Markdown prose presentation."
+  (treesit-font-lock-rules
+   :language 'markdown
+   :feature 'pet-polish
+   :override t
+   '([(minus_metadata) (plus_metadata)] @pet-markdown--fontify-frontmatter
+     (fenced_code_block) @pet-markdown--pad-code-block)
+   :language 'markdown-inline
+   :feature 'pet-polish
+   :override t
+   '((code_span_delimiter) @pet-markdown--pad-code-span)))
+
+(defun pet/markdown-polish-setup ()
+  "Attach editorial frontmatter and code polish rules in `markdown-ts-mode'."
+  (when (treesit-parser-list nil 'markdown)
+    (make-local-variable 'font-lock-extra-managed-props)
+    (add-to-list 'font-lock-extra-managed-props 'line-height)
+    ;; Drop `markdown-ts-mode''s frontmatter-only `yaml'/`toml' range rules so
+    ;; fenced `yaml'/`toml' code blocks cannot later append rules that clobber
+    ;; compact monospace frontmatter; fenced blocks use their own range rule.
+    (setq-local treesit-range-settings
+                (seq-remove (lambda (rule)
+                              (and (consp rule)
+                                   (memq (cadr rule) '(yaml toml))))
+                            treesit-range-settings))
+    (dolist (ov (overlays-in (point-min) (point-max)))
+      (when-let* ((parser (overlay-get ov 'treesit-parser))
+                  ((overlay-get ov 'treesit-parser-local-p))
+                  ((memq (treesit-parser-language parser) '(yaml toml)))
+                  (node (treesit-node-at (overlay-start ov) 'markdown))
+                  ((treesit-parent-until
+                    node
+                    (lambda (n)
+                      (member (treesit-node-type n)
+                              '("minus_metadata" "plus_metadata")))
+                    t)))
+        (treesit-parser-delete parser)
+        (delete-overlay ov)))
+    (setq-local treesit-font-lock-settings
+                (append (seq-remove (lambda (rule)
+                                      (eq (treesit-font-lock-setting-feature rule)
+                                          'pet-polish))
+                                    treesit-font-lock-settings)
+                        (pet/markdown-polish-rules)))
+    (unless (seq-some (lambda (level) (memq 'pet-polish level))
+                      treesit-font-lock-feature-list)
+      (setq-local treesit-font-lock-feature-list
+                  (cons (cons 'pet-polish (car treesit-font-lock-feature-list))
+                        (cdr treesit-font-lock-feature-list))))
+    (treesit-font-lock-recompute-features)))
+
+;; Register `markdown-ts-mode' explicitly so `elpa/markdown-mode' pulled in by
+;; Forge does not claim Markdown files, and so Eglot can autoload
+;; `markdown-ts-view-mode' for hover docs.
+(use-package markdown-ts-mode
+  :ensure nil
+  :commands (markdown-ts-mode markdown-ts-view-mode)
+  :mode ("\\.md\\'" "\\.markdown\\'")
+  :hook (markdown-ts-mode . pet/markdown-polish-setup)
+  :custom
+  (markdown-ts-hide-markup t)
+  (markdown-ts-ellipsis " ▾")
+  (markdown-ts-unordered-list-marker
+   '(("• " . "- ") ("◦ " . "- ") ("– " . "- "))))
+
 (use-package olivetti
   :custom
   ;; 80 columns of the default monospace face hold ~70-72 characters of 1.35x
@@ -324,7 +484,7 @@
   :bind ("<f9>" . olivetti-mode))
 
 (defun pet/refresh-notes-buffers ()
-  "Reapply Org, `org-modern', and Olivetti defaults to open buffers."
+  "Reapply Org, Markdown, and Olivetti defaults to open buffers."
   (dolist (buf (buffer-list))
     (unless (string-prefix-p " " (buffer-name buf))
       (with-current-buffer buf
@@ -333,6 +493,11 @@
           (when (bound-and-true-p org-modern-mode)
             (org-modern-mode -1)
             (org-modern-mode 1)))
+        (when (and (derived-mode-p 'markdown-ts-mode)
+                   (not (derived-mode-p 'markdown-ts-view-mode)))
+          (pet/markdown-polish-setup)
+          (markdown-ts--apply-ellipsis)
+          (markdown-ts--set-hide-markup markdown-ts-hide-markup))
         (when (bound-and-true-p olivetti-mode)
           (kill-local-variable 'olivetti-body-width)
           (dolist (win (get-buffer-window-list buf nil t))
